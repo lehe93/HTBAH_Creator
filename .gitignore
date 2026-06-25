@@ -1,0 +1,15 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Node (falls später verwendet)
+node_modules/
+dist/
+
+# Lokale Notizen / temporäre Dateien
+*.log
+*.tmp
