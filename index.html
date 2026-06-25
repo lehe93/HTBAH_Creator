@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HTBAH Charakter-Creator</title>
+
+  <!-- Custom CSS Design System -->
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- jsPDF CDN for PDF Export (using UMD build) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+
+<body>
+
+  <div class="app-container">
+
+    <!-- ========================================================= -->
+    <!-- --- SIDEBAR: DYNAMIC STATUS & SUMMARY PANEL ---           -->
+    <!-- ========================================================= -->
+    <aside class="sidebar">
+      <div class="sidebar-avatar-container">
+        <div class="avatar-wrapper">
+          <span id="sidebar-avatar-placeholder" class="avatar-placeholder">👤</span>
+          <img id="sidebar-avatar-img" class="portrait-img hidden" src="" alt="Charakter Porträt">
+        </div>
+        <div class="char-summary-details">
+          <h2 id="summary-name">Unbenannter Charakter</h2>
+          <span id="summary-species" class="species">Morbianer</span>
+          <div id="summary-level" class="level">Stufe 1</div>
+        </div>
+      </div>
+
+      <!-- Warning Banner: Arkanfluch -->
+      <div id="sidebar-arkanfluch-indicator" class="sidebar-banner hidden">
+        ⚠️ <strong>Arkanfluch aktiv!</strong><br>
+        Kein Arkaneum mehr vorhanden. Alle Proben erhalten einen Malus von -20.
+      </div>
+
+      <!-- Lebenspunkte (LP) Bar -->
+      <div class="status-bar-container">
+        <div class="status-bar-label">
+          <span>Lebenspunkte (LP)</span>
+          <span class="value"><span id="summary-lp-current">100</span> / <span id="summary-lp-max">100</span></span>
+        </div>
+        <div class="status-bar-bg">
+          <div id="summary-lp-bar" class="status-bar-fill lp" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <!-- Skill Points (FP) Bar -->
+      <div class="status-bar-container">
+        <div class="status-bar-label">
+          <span>Fähigkeitspunkte (FP)</span>
+          <span class="value"><span id="fp-budget-spent">0</span> / <span id="fp-budget-max">400</span></span>
+        </div>
+        <div class="status-bar-bg">
+          <div id="fp-budget-bar" class="status-bar-fill fp" style="width: 0%;"></div>
+        </div>
+        <div style="font-size: 0.75rem; text-align: right; color: var(--color-text-muted); margin-top: 2px;">
+          Verbleibend: <span id="fp-budget-remaining">400</span> FP
+        </div>
+      </div>
+
+      <!-- Magic status if active -->
+      <div id="summary-magic-panel" class="status-bar-container hidden">
+        <div class="status-bar-label">
+          <span>Arkaneum (<span id="summary-magic-school">Elementi</span>)</span>
+          <span class="value" id="summary-magic-ar">50 / 50</span>
+        </div>
+        <div class="status-bar-bg">
+          <div id="summary-magic-ar-bar" class="status-bar-fill ar" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <!-- Talent Groups (Begabung & GBP) -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Begabungen & GBP</div>
+        <div class="sidebar-summary-items sidebar-begabungen">
+          <div class="begabung-row">
+            <span class="name">Handeln</span>
+            <div class="values">
+              <span class="begabung-val" id="summary-beg-handeln">+0</span>
+              <span class="gbp-val" id="summary-gbp-handeln" title="Geistesblitzpunkte">0 GBP</span>
+            </div>
+          </div>
+          <div class="begabung-row">
+            <span class="name">Wissen</span>
+            <div class="values">
+              <span class="begabung-val" id="summary-beg-wissen">+0</span>
+              <span class="gbp-val" id="summary-gbp-wissen" title="Geistesblitzpunkte">0 GBP</span>
+            </div>
+          </div>
+          <div class="begabung-row">
+            <span class="name">Soziales</span>
+            <div class="values">
+              <span class="begabung-val" id="summary-beg-soziales">+0</span>
+              <span class="gbp-val" id="summary-gbp-soziales" title="Geistesblitzpunkte">0 GBP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- General Gear Summary -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Inventar & Vermögen</div>
+        <div class="sidebar-summary-items">
+          <div class="begabung-row">
+            <span class="name">Finanzen</span>
+            <span class="value text-gold" id="summary-currency-text">100 Credits</span>
+          </div>
+          <div class="begabung-row">
+            <span class="name">Gepäck</span>
+            <span class="value" id="summary-items-count">0 Gegenstände</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Panel: Exports -->
+      <div class="sidebar-actions">
+        <button class="btn-primary" id="btn-export-pdf">📄 PDF Exportieren</button>
+        <button class="btn-secondary" id="btn-export-json">💾 JSON Download</button>
+      </div>
+    </aside>
+
+    <!-- ========================================================= -->
+    <!-- --- MAIN CONTAINER: CONTENT PANELS & NAVIGATION ---       -->
+    <!-- ========================================================= -->
+    <main class="main-content">
+
+      <!-- Tab Header Navigation -->
+      <nav class="tab-navbar">
+        <button class="nav-tab-btn active" data-tab="system">⚙️ Regelsystem</button>
+        <button class="nav-tab-btn" data-tab="char">👤 Profil</button>
+        <button class="nav-tab-btn" data-tab="skills">⚔️ Fähigkeiten</button>
+        <button class="nav-tab-btn" data-tab="magic" id="nav-btn-magic">✨ Magie</button>
+        <button class="nav-tab-btn" data-tab="weapons">🎒 Inventar</button>
+        <button class="nav-tab-btn" data-tab="level">📈 Stufen & XP</button>
+        <button class="nav-tab-btn" data-tab="settings">⚙️ Einstellungen</button>
+      </nav>
+
+      <!-- Scrollable content area -->
+      <div class="tab-view-container">
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 0: SYSTEM TAB ---                                 -->
+        <!-- ========================================================= -->
+        <section class="tab-content" id="tab-system">
+          <div class="section-title-row">
+            <h1>Regelsystem wählen</h1>
+          </div>
+          
+          <p class="subtext" style="margin-bottom: 30px; font-size: 1rem; color: var(--color-text-muted);">
+            Wähle das Regelwerk für deinen Charakter. Diese Einstellung bestimmt, wie Fähigkeiten, magische Begabungen und Waffentalente berechnet und dargestellt werden.
+          </p>
+
+          <div class="system-selection-container">
+            <div class="system-card glass" id="system-card-horseshoe">
+              <div class="system-card-header">
+                <span class="system-badge badge-purple">Horseshoe-System</span>
+                <h3>Horseshoe-Ergänzungen</h3>
+              </div>
+              <p class="system-description">
+                Ein erweitertes Regelwerk für ein tieferes, strukturiertes Spielerlebnis. Bietet vordefinierte, feste Fähigkeiten, ein integriertes Magiesystem mit Zauberschulen und Arkaneum sowie freischaltbare Spezialfähigkeiten für verschiedene Waffenkategorien.
+              </p>
+              <ul class="system-features-list">
+                <li>✨ <strong>Magiesystem:</strong> Eigene Zauberschulen mit Zaubern und Arkaneum-Verwaltung.</li>
+                <li>⚔️ <strong>Waffentalente:</strong> Schalte Spezialmanöver bei Erreichen bestimmter Kampfpunkte frei.</li>
+                <li>👥 <strong>Spezies-Modifikatoren:</strong> Völker wie Zankraner haben feste Boni und Mali auf Talente.</li>
+              </ul>
+              <button class="btn-select-system btn-primary">Ausgewählt</button>
+            </div>
+
+            <div class="system-card glass" id="system-card-classic">
+              <div class="system-card-header">
+                <span class="system-badge badge-gold">Klassisch</span>
+                <h3>Grundregelwerk (Frei)</h3>
+              </div>
+              <p class="system-description">
+                Das klassische, offene "How To Be A Hero"-System. Volle kreative Freiheit: Du definierst und benennst deine Fähigkeiten komplett selbst und weist ihnen Punkte aus deinem Pool zu. Ideal für flexible, freie Spielwelten.
+              </p>
+              <ul class="system-features-list">
+                <li>✍️ <strong>Freie Fähigkeiten:</strong> Erschaffe eigene Talente ganz nach deinen Vorstellungen.</li>
+                <li>💡 <strong>Einfachheit:</strong> Keine komplexen vorgegebenen Zauberschulen oder Waffentalente.</li>
+                <li>🧬 <strong>Vielseitig:</strong> Perfekt geeignet für jedes selbstgebaute Setting.</li>
+              </ul>
+              <button class="btn-select-system btn-secondary">Dieses System wählen</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 1: PROFILE TAB ---                                -->
+        <!-- ========================================================= -->
+        <section class="tab-content hidden" id="tab-char">
+          <div class="section-title-row">
+            <h1>Charakter-Profil</h1>
+          </div>
+
+          <div class="profile-portrait-upload-container glass">
+            <div class="portrait-upload-preview" id="char-portrait-preview">
+              <p class="placeholder-text">Kein Porträt hochgeladen</p>
+            </div>
+            <div class="portrait-upload-controls">
+              <h3 style="margin-bottom: 8px;">Charakter-Porträt</h3>
+              <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 12px;">
+                Lade ein Bild für den Charakterbogen hoch. Das Porträt wird lokal gespeichert.
+              </p>
+              <div class="file-input-wrapper">
+                <button class="btn-primary-sm">Bild hochladen</button>
+                <input type="file" id="char-portrait-input" accept="image/*">
+              </div>
+            </div>
+          </div>
+
+          <form id="form-profile" onsubmit="event.preventDefault();">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="char-name">Charaktername:</label>
+                <input type="text" id="char-name" placeholder="Name des Helden">
+              </div>
+              <div class="form-group">
+                <label for="char-species">Spezies:</label>
+                <select id="char-species">
+                  <!-- Presets populated by JS -->
+                </select>
+              </div>
+              <div class="form-group hidden" id="char-custom-species-group">
+                <label for="char-custom-species-input">Eigene Spezies benennen:</label>
+                <input type="text" id="char-custom-species-input" placeholder="Name deiner Spezies">
+              </div>
+              <div class="form-group">
+                <label for="char-job">Beruf / Profession:</label>
+                <input type="text" id="char-job" placeholder="z.B. Schmied, Arzt, Weltraumpilot">
+              </div>
+              <div class="form-group">
+                <label for="char-age">Alter:</label>
+                <input type="text" id="char-age" placeholder="z.B. 28 Jahre">
+              </div>
+              <div class="form-group">
+                <label for="char-gender">Geschlecht / Statur:</label>
+                <input type="text" id="char-gender" placeholder="z.B. Männlich, athletisch">
+              </div>
+              <div class="form-group">
+                <label for="char-appearance">Aussehen:</label>
+                <input type="text" id="char-appearance" placeholder="z.B. Blaue Augen, Narbe auf Wange">
+              </div>
+              <div class="form-group">
+                <label for="char-family">Familienstand:</label>
+                <input type="text" id="char-family" placeholder="z.B. Ledig, 2 Geschwister">
+              </div>
+              <div class="form-group">
+                <label for="char-religion">Religion / Gesinnung:</label>
+                <input type="text" id="char-religion" placeholder="z.B. Keine, Orden des Lichts">
+              </div>
+              <div class="form-group span-2">
+                <label for="char-bio">Hintergrundgeschichte / Notizen:</label>
+                <textarea id="char-bio" rows="6"
+                  placeholder="Beschreibe die Vergangenheit, Ziele und Motivationen deines Helden..."></textarea>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 2: SKILLS TAB ---                                 -->
+        <!-- ========================================================= -->
+        <section class="tab-content hidden" id="tab-skills">
+          <div class="section-title-row">
+            <h1>Fähigkeitenpunkte verteilen</h1>
+          </div>
+
+          <div class="skills-column-layout">
+            <!-- Group 1: Handeln -->
+            <div class="skills-group-section">
+              <h2 class="skills-group-title">Handeln</h2>
+              <div class="skills-grid" id="skills-container-handeln">
+                <!-- Skills populated dynamically by skills.js -->
+              </div>
+            </div>
+
+            <!-- Group 2: Wissen -->
+            <div class="skills-group-section">
+              <h2 class="skills-group-title">Wissen</h2>
+              <div class="skills-grid" id="skills-container-wissen">
+                <!-- Skills populated dynamically by skills.js -->
+              </div>
+            </div>
+
+            <!-- Group 3: Soziales -->
+            <div class="skills-group-section">
+              <h2 class="skills-group-title">Soziales</h2>
+              <div class="skills-grid" id="skills-container-soziales">
+                <!-- Skills populated dynamically by skills.js -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 3: MAGIC TAB ---                                  -->
+        <!-- ========================================================= -->
+        <section class="tab-content hidden" id="tab-magic">
+          <div class="section-title-row">
+            <h1>Arkane Künste (Magie)</h1>
+          </div>
+
+          <!-- Enable Magic Switch -->
+          <div class="magic-options-row">
+            <div class="toggle-container">
+              <label class="switch">
+                <input type="checkbox" id="magic-user-toggle">
+                <span class="slider"></span>
+              </label>
+              <span style="font-weight: bold; font-size: 0.95rem;">Charakter ist magisch begabt</span>
+            </div>
+
+            <div id="magic-setup-fields" class="magic-options-row"
+              style="border: none; padding: 0; margin: 0; background: none;">
+              <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px;">
+                <label for="magic-school-select">Zauberschule:</label>
+                <select id="magic-school-select" style="padding: 6px 12px; font-size: 0.85rem;">
+                  <option value="Elementi">Elementi (Elemente)</option>
+                  <option value="Natura">Natura (Natur & Wildnis)</option>
+                  <option value="Illusio">Illusio (Täuschung)</option>
+                  <option value="Alchemos">Alchemos (Tränke & Elixiere)</option>
+                  <option value="Golemantik">Golemantik (Konstrukte)</option>
+                </select>
+              </div>
+
+              <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px;">
+                <label>Max. Arkaneum:</label>
+                <span id="magic-max-arkaneum-display" style="font-weight: bold; color: var(--color-purple); font-size: 1.1rem;">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- View if NOT a magic user -->
+          <div class="glass empty-state" id="magic-disabled-view" style="padding: 40px;">
+            <h3>Dieser Charakter hat keine magische Begabung.</h3>
+            <p class="subtext" style="max-width: 500px; margin: 8px auto;">
+              Aktiviere die Begabung oben, um Zugriff auf die arkanen Schulen (Elementi, Natura, Illusio, Alchemos, Golemantik) und
+              Zauberlisten zu erhalten.
+            </p>
+          </div>
+
+          <!-- View if magic user but has Arkane Kunde < 10 -->
+          <div class="glass empty-state hidden" id="magic-low-skill-view" style="padding: 40px;">
+            <h3 style="color: #ff4a4a;">Unzureichende Magiekenntnisse</h3>
+            <p class="subtext" style="max-width: 500px; margin: 8px auto;">
+              Um Zauber nutzen zu können, musst du die Fähigkeit <strong>„Arkane Kunde“</strong> (unter Wissen) mit mindestens 10 Punkten erlernen.
+            </p>
+            <p class="subtext" id="magic-low-skill-current-value" style="font-weight: bold; color: var(--color-gold); margin-top: 12px;">
+              Aktueller Wert: 0 Punkte.
+            </p>
+          </div>
+
+          <!-- View if magic user is enabled -->
+          <div id="magic-enabled-view" class="hidden">
+            <!-- Arkaneum Tracker during active game -->
+            <div class="glass" style="padding: 20px; margin-bottom: 24px;">
+              <div class="section-title-row" style="margin-bottom: 12px; border: none; padding: 0;">
+                <h3 style="font-size: 1.1rem;">Arkaneum-Tracker</h3>
+                <button class="btn-primary-sm" onclick="MagicTab.restArkaneum()">Vollständig rasten
+                  (Regenerieren)</button>
+              </div>
+              <p class="subtext" style="font-size: 0.8rem; margin-bottom: 16px; color: var(--color-text-muted);">
+                Verwalte deine Kraftpunkte im Spiel. Sinkt dein Vorrat unter die Kosten deines billigsten Zaubers,
+                verfällst du in den Arkanfluch (-20 auf alle Proben).
+              </p>
+
+              <!-- Active Warning banner inside the tab -->
+              <div id="arkanfluch-banner" class="sidebar-banner hidden" style="margin-bottom: 16px;">
+                ⚠️ <strong>Arkanfluch aktiv!</strong> Du hast nicht mehr genügend Arkaneum verfügbar, um einen Zauber zu
+                wirken. Du erhältst einen Malus von -20 auf alle Proben für den restlichen Tag.
+              </div>
+
+              <div class="arkaneum-tracker-panel">
+                <button class="ark-adjust-btn" onclick="MagicTab.adjustArkaneum(-10)">-10</button>
+                <button class="ark-adjust-btn" onclick="MagicTab.adjustArkaneum(-1)">-1</button>
+                <div class="total-display" style="min-width: 120px;">
+                  <div class="total-circle" id="arkaneum-circle"
+                    style="width: 54px; height: 54px; font-size: 1.2rem; border-color: var(--color-info); background: rgba(59, 145, 201, 0.1);">
+                    <span id="arkaneum-current">50</span>
+                  </div>
+                  <span class="total-label">Aktuell (Max: <span id="arkaneum-max">50</span>)</span>
+                </div>
+                <button class="ark-adjust-btn" onclick="MagicTab.adjustArkaneum(1)">+1</button>
+                <button class="ark-adjust-btn" onclick="MagicTab.adjustArkaneum(10)">+10</button>
+              </div>
+            </div>
+
+            <!-- Search and spells lists -->
+            <div class="search-bar-row">
+              <input type="text" id="magic-search-input" placeholder="Zauber durchsuchen..." style="width: 100%;">
+            </div>
+
+            <div class="magic-grid" id="spells-list-container">
+              <!-- Spells populated by magic.js -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 4: WEAPONS & INVENTORY TAB ---                     -->
+        <!-- ========================================================= -->
+        <section class="tab-content hidden" id="tab-weapons">
+          <div class="section-title-row">
+            <h1>Ausrüstung & Fähigkeiten</h1>
+          </div>
+
+          <div class="weapons-layout">
+
+            <!-- Left Column: Weapons & Items forms and listings -->
+            <div class="weapons-column">
+
+              <!-- 1. Weapons Section -->
+              <div class="weapons-section-card glass">
+                <h3 style="margin-bottom: 16px; color: var(--color-gold);">⚔️ Waffen ausrüsten</h3>
+
+                <form id="form-add-weapon" style="margin-bottom: 20px;">
+                  <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="weapon-preset-select">Waffenkategorie (Horseshoe Preset):</label>
+                      <select id="weapon-preset-select">
+                        <!-- Populated dynamically -->
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="weapon-name-input">Name der Waffe:</label>
+                      <input type="text" id="weapon-name-input" placeholder="z.B. Stahldolch">
+                    </div>
+                    <div class="form-group">
+                      <label for="weapon-dmg-input">Grundschaden:</label>
+                      <input type="text" id="weapon-dmg-input" value="1W10" placeholder="z.B. 3W10">
+                    </div>
+                    <div class="form-group">
+                      <label for="weapon-type-select">Kategorie:</label>
+                      <select id="weapon-type-select">
+                        <option value="Nahkampf">Nahkampf</option>
+                        <option value="Fernkampf">Fernkampf</option>
+                        <option value="Magie">Magie (Arkanfokus)</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="weapon-bonus-input">Schadens-Bonus:</label>
+                      <input type="number" id="weapon-bonus-input" value="0">
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="weapon-desc-input">Beschreibung / Effekte:</label>
+                      <input type="text" id="weapon-desc-input" placeholder="z.B. Blutungschance bei Treffern">
+                    </div>
+                  </div>
+                  <button type="submit" class="btn-primary" style="width: 100%;">Waffe ausrüsten</button>
+                </form>
+
+                <div class="inventory-grid" id="weapons-list-container">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+              <!-- 2. Backpack Items & Currencies -->
+              <div class="weapons-section-card glass">
+                <h3 style="margin-bottom: 16px; color: var(--color-purple);">🎒 Rucksack & Finanzen</h3>
+
+                <!-- Financials -->
+                <div class="form-grid"
+                  style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; background: rgba(255, 255, 255, 0.02); padding: 12px; border-radius: 8px;">
+                  <div class="form-group">
+                    <label for="currency-name-select">Währungsart:</label>
+                    <select id="currency-name-select">
+                      <option value="Credits">Credits (Standard)</option>
+                      <option value="Dollar">Dollar</option>
+                      <option value="Gold">Gold</option>
+                      <option value="Taler">Taler / Schillinge</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="currency-amount-input">Betrag:</label>
+                    <input type="number" id="currency-amount-input" value="100" min="0">
+                  </div>
+                </div>
+
+                <!-- Add item -->
+                <form id="form-add-item" style="margin-bottom: 20px;">
+                  <div class="form-grid" style="grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group">
+                      <label for="item-name-input">Gegenstand hinzufügen:</label>
+                      <input type="text" id="item-name-input" placeholder="z.B. Heiltrank, Seil, Dietriche">
+                    </div>
+                    <div class="form-group">
+                      <label for="item-count-input">Anzahl:</label>
+                      <input type="number" id="item-count-input" value="1" min="1">
+                    </div>
+                    <div class="form-group" style="grid-column: span 3;">
+                      <label for="item-desc-input">Kurzbeschreibung:</label>
+                      <input type="text" id="item-desc-input" placeholder="z.B. Heilt 2W10 Lebenspunkte">
+                    </div>
+                  </div>
+                  <button type="submit" class="btn-secondary" style="width: 100%;">Gegenstand einpacken</button>
+                </form>
+
+                <div class="inventory-grid" id="items-list-container">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Right Column: Unlocked abilities summary -->
+            <div class="weapons-column" id="weapons-abilities-column">
+
+              <!-- 3. Unlocked General combat capabilities -->
+              <div class="weapons-section-card glass">
+                <h3 style="margin-bottom: 16px; color: var(--color-gold);">🏆 Allgemeine Kampffähigkeiten</h3>
+                <p class="subtext" style="font-size: 0.8rem; margin-bottom: 16px; color: var(--color-text-muted);">
+                  Diese Fähigkeiten werden automatisch freigeschaltet, wenn deine Talentwerte in Nahkampf, Fernkampf
+                  oder Tierdressur bestimmte Schwellen (40 / 65 / 90) erreichen.
+                </p>
+                <div class="abilities-container" id="unlocked-general-abilities">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+              <!-- 4. Unlocked Weapon abilities -->
+              <div class="weapons-section-card glass">
+                <h3 style="margin-bottom: 16px; color: var(--color-purple);">🎖️ Waffenfähigkeiten</h3>
+                <p class="subtext" style="font-size: 0.8rem; margin-bottom: 16px; color: var(--color-text-muted);">
+                  Spezielle Kampftechniken. Sie werden aktiv, wenn du eine Waffe des entsprechenden Typs trägst und die
+                  benötigten Talentpunkte (25 / 55 / 85) erreicht hast.
+                </p>
+                <div class="abilities-container" id="unlocked-weapon-abilities">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 5: LEVEL & XP TAB ---                             -->
+        <!-- ========================================================= -->
+        <section class="tab-content hidden" id="tab-level">
+          <div class="section-title-row">
+            <h1>Charakterstufen & Aufstieg</h1>
+          </div>
+
+          <div class="level-setup-card glass">
+            <h3 style="margin-bottom: 16px; color: var(--color-gold);">Stufenberechnung konfigurieren</h3>
+
+            <div class="level-setup-row">
+              <div class="skill-mode-toggle" style="margin-bottom: 0;">
+                <button class="active" id="btn-level-xp">Erfahrungspunkte (XP)</button>
+                <button id="btn-level-milestone">Milestone-System</button>
+              </div>
+
+              <!-- XP Input -->
+              <div class="form-group" id="level-group-xp" style="flex-direction: row; align-items: center; gap: 8px;">
+                <label for="level-xp-input">Erfahrungspunkte (EP):</label>
+                <input type="number" id="level-xp-input" value="0" min="0" style="width: 100px;">
+              </div>
+
+              <!-- Level Input -->
+              <div class="form-group hidden" id="level-group-milestone"
+                style="flex-direction: row; align-items: center; gap: 8px;">
+                <label for="level-milestone-input">Stufe:</label>
+                <input type="number" id="level-milestone-input" value="1" min="1" max="20" style="width: 80px;">
+              </div>
+            </div>
+          </div>
+
+          <div class="level-table-card glass">
+            <h3 style="margin-bottom: 16px; color: var(--color-gold);">EP-Stufentabelle & Aufstiegsboni</h3>
+            <p class="subtext" style="font-size: 0.8rem; margin-bottom: 20px; color: var(--color-text-muted);">
+              Mit jedem Stufenaufstieg erhalten Sie automatisch 20 weitere Fähigkeitspunkte (FP) und 20 maximale
+              Lebenspunkte (LP). An den Meilensteinen Stufe 5 (+30) und Stufe 9 (+40) fällt der Bonus höher aus.
+            </p>
+
+            <div class="level-table-container">
+              <table class="level-table">
+                <thead>
+                  <tr>
+                    <th>Stufe</th>
+                    <th>Benötigte EP</th>
+                    <th>Fähigkeitspunkte (FP)</th>
+                    <th>Lebenspunkte (LP)</th>
+                    <th>Aufstiegsbonus</th>
+                  </tr>
+                </thead>
+                <tbody id="level-table-rows">
+                  <tr id="level-row-1">
+                    <td>Stufe 1</td>
+                    <td>/</td>
+                    <td>400 FP (Start)</td>
+                    <td>100 LP (Start)</td>
+                    <td>Startwerte</td>
+                  </tr>
+                  <tr id="level-row-2">
+                    <td>Stufe 2</td>
+                    <td>1.000 EP</td>
+                    <td>420 FP</td>
+                    <td>120 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-3">
+                    <td>Stufe 3</td>
+                    <td>2.000 EP</td>
+                    <td>440 FP</td>
+                    <td>140 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-4">
+                    <td>Stufe 4</td>
+                    <td>3.000 EP</td>
+                    <td>460 FP</td>
+                    <td>160 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-5">
+                    <td>Stufe 5</td>
+                    <td>4.000 EP</td>
+                    <td>490 FP</td>
+                    <td>190 LP</td>
+                    <td>+30 FP, +30 LP (Meilenstein!)</td>
+                  </tr>
+                  <tr id="level-row-6">
+                    <td>Stufe 6</td>
+                    <td>5.500 EP</td>
+                    <td>510 FP</td>
+                    <td>210 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-7">
+                    <td>Stufe 7</td>
+                    <td>7.000 EP</td>
+                    <td>530 FP</td>
+                    <td>230 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-8">
+                    <td>Stufe 8</td>
+                    <td>8.500 EP</td>
+                    <td>550 FP</td>
+                    <td>250 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-9">
+                    <td>Stufe 9</td>
+                    <td>10.000 EP</td>
+                    <td>590 FP</td>
+                    <td>290 LP</td>
+                    <td>+40 FP, +40 LP (Meilenstein!)</td>
+                  </tr>
+                  <tr id="level-row-10">
+                    <td>Stufe 10</td>
+                    <td>12.000 EP</td>
+                    <td>610 FP</td>
+                    <td>310 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                  <tr id="level-row-11">
+                    <td>Stufe 11</td>
+                    <td>14.000 EP</td>
+                    <td>630 FP</td>
+                    <td>330 LP</td>
+                    <td>+20 FP, +20 LP</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- --- TAB 6: SETTINGS TAB ---                               -->
+        <!-- ========================================================= -->
+        <section class="tab-content hidden" id="tab-settings">
+          <div class="section-title-row">
+            <h1>Einstellungen & Customization</h1>
+          </div>
+
+          <div class="settings-layout">
+
+            <!-- Left Column: Add custom items -->
+            <div class="weapons-column">
+
+              <!-- 1. Add Custom Skills -->
+              <div class="settings-card glass">
+                <h3 style="color: var(--color-gold); margin-bottom: 8px;">Fähigkeiten hinzufügen</h3>
+                <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
+                  Erstelle neue Fähigkeiten für das Horseshoe-System. Sie stehen danach im Fähigkeiten-Tab zur
+                  Punkteverteilung bereit.
+                </p>
+
+                <form id="form-settings-add-skill" style="margin-bottom: 20px;">
+                  <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group">
+                      <label for="settings-skill-name">Name der Fähigkeit:</label>
+                      <input type="text" id="settings-skill-name" placeholder="z.B. Hacken, Kochen">
+                    </div>
+                    <div class="form-group">
+                      <label for="settings-skill-group">Begabungsgruppe:</label>
+                      <select id="settings-skill-group">
+                        <option value="Handeln">Handeln</option>
+                        <option value="Wissen">Wissen</option>
+                        <option value="Soziales">Soziales</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-skill-desc">Beschreibung:</label>
+                      <input type="text" id="settings-skill-desc"
+                        placeholder="z.B. Erlaubt das Eindringen in Computer-Systeme">
+                    </div>
+                  </div>
+                  <button type="submit" class="btn-primary" style="width: 100%;">Fähigkeit erstellen</button>
+                </form>
+
+                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Erstellte Fähigkeiten</h4>
+                <ul class="settings-list" id="settings-custom-skills-list">
+                  <!-- Populated by settings.js -->
+                </ul>
+              </div>
+
+              <!-- 2. Import & Resets -->
+              <div class="settings-card glass">
+                <h3 style="color: var(--color-danger); margin-bottom: 8px;">Datenverwaltung</h3>
+                <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
+                  Lade einen bestehenden JSON-Charakter oder setze das Tool komplett zurück.
+                </p>
+
+                <div class="form-group" style="margin-bottom: 20px;">
+                  <label>JSON Charakter-Import:</label>
+                  <input type="file" id="settings-import-file" accept="application/json"
+                    style="background: none; border: var(--border-glass); padding: 6px;">
+                </div>
+
+                <div class="form-group">
+                  <button class="btn-danger" id="btn-settings-reset" style="width: 100%;">⚠️ Alle App-Daten
+                    zurücksetzen</button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Right Column: Configure custom species -->
+            <div class="weapons-column" id="custom-species-editor-container">
+              <!-- Custom Species Editor populated dynamically by settings.js -->
+            </div>
+
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Toast Notification Overlay -->
+  <div id="notification-toast-container"></div>
+
+  <!-- Script Declarations (in dependency order) -->
+  <script src="js/data.js"></script>
+  <script src="js/character.js"></script>
+  <script src="js/skills.js"></script>
+  <script src="js/magic.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+
+</html>

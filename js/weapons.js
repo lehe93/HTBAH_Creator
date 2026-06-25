@@ -1,0 +1,375 @@
+// HTBAH-Creator - Weapons and Inventory Tab Controller
+
+const WeaponsTab = {
+  init(character, app) {
+    this.character = character;
+    this.app = app;
+    this.setupEventListeners();
+  },
+
+  setupEventListeners() {
+    // Add Weapon form handler
+    const formWeapon = document.getElementById("form-add-weapon");
+    if (formWeapon) {
+      formWeapon.addEventListener("submit", (e) => {
+        e.preventDefault();
+        this.addWeaponFromForm();
+      });
+    }
+
+    // Weapon preset selector change
+    const presetSelect = document.getElementById("weapon-preset-select");
+    if (presetSelect) {
+      presetSelect.addEventListener("change", (e) => {
+        this.fillWeaponFormFromPreset(e.target.value);
+      });
+    }
+
+    // Add Item form handler
+    const formItem = document.getElementById("form-add-item");
+    if (formItem) {
+      formItem.addEventListener("submit", (e) => {
+        e.preventDefault();
+        this.addItemFromForm();
+      });
+    }
+
+    // Currency updates
+    const currencyNameInput = document.getElementById("currency-name-select");
+    if (currencyNameInput) {
+      currencyNameInput.addEventListener("change", (e) => {
+        this.character.currencyName = e.target.value;
+        this.character.save();
+        this.app.updateSummary();
+      });
+    }
+
+    const currencyAmountInput = document.getElementById("currency-amount-input");
+    if (currencyAmountInput) {
+      currencyAmountInput.addEventListener("input", (e) => {
+        this.character.currencyAmount = parseInt(e.target.value) || 0;
+        this.character.save();
+        this.app.updateSummary();
+      });
+    }
+  },
+
+  render() {
+    // Fill currency info
+    const currencyNameInput = document.getElementById("currency-name-select");
+    if (currencyNameInput) {
+      // Ensure custom currencies from settings are also listed as options
+      // (For now, standard options: Credits, Dollar, Gold, Taler/Schillinge)
+      currencyNameInput.value = this.character.currencyName;
+    }
+
+    const currencyAmountInput = document.getElementById("currency-amount-input");
+    if (currencyAmountInput) {
+      currencyAmountInput.value = this.character.currencyAmount;
+    }
+
+    // Populate weapon preset selector
+    const presetSelect = document.getElementById("weapon-preset-select");
+    if (presetSelect && presetSelect.options.length <= 1) {
+      presetSelect.innerHTML = `<option value="">-- Preset wählen --</option>`;
+      for (const type in HTBAH_WEAPON_SKILLS) {
+        const opt = document.createElement("option");
+        opt.value = type;
+        opt.textContent = `${type} (${HTBAH_WEAPON_SKILLS[type].dmg})`;
+        presetSelect.appendChild(opt);
+      }
+    }
+
+    // Adapt layout for classic mode (hide abilities column and make grid 1-column)
+    const abilitiesCol = document.getElementById("weapons-abilities-column");
+    const weaponsLayout = document.querySelector(".weapons-layout");
+    if (this.character.skillMode === "classic") {
+      if (abilitiesCol) abilitiesCol.classList.add("hidden");
+      if (weaponsLayout) weaponsLayout.classList.add("classic-mode");
+    } else {
+      if (abilitiesCol) abilitiesCol.classList.remove("hidden");
+      if (weaponsLayout) weaponsLayout.classList.remove("classic-mode");
+    }
+
+    this.renderWeaponsList();
+    this.renderItemsList();
+    this.renderAbilities();
+  },
+
+  fillWeaponFormFromPreset(presetName) {
+    const nameInput = document.getElementById("weapon-name-input");
+    const typeSelect = document.getElementById("weapon-type-select");
+    const dmgInput = document.getElementById("weapon-dmg-input");
+    const descInput = document.getElementById("weapon-desc-input");
+
+    if (!presetName) {
+      if (nameInput) nameInput.value = "";
+      if (typeSelect) typeSelect.value = "Nahkampf";
+      if (dmgInput) dmgInput.value = "1W10";
+      if (descInput) descInput.value = "";
+      return;
+    }
+
+    const preset = HTBAH_WEAPON_SKILLS[presetName];
+    if (preset) {
+      if (nameInput) nameInput.value = presetName;
+      if (typeSelect) {
+        typeSelect.value = preset.talent === "Fernkampf" ? "Fernkampf" :
+          preset.talent === "Arkane Kunde" ? "Magie" : "Nahkampf";
+      }
+      if (dmgInput) dmgInput.value = preset.dmg;
+      if (descInput) descInput.value = preset.desc;
+    }
+  },
+
+  addWeaponFromForm() {
+    const nameInput = document.getElementById("weapon-name-input");
+    const typeSelect = document.getElementById("weapon-type-select");
+    const dmgInput = document.getElementById("weapon-dmg-input");
+    const bonusInput = document.getElementById("weapon-bonus-input");
+    const descInput = document.getElementById("weapon-desc-input");
+
+    if (!nameInput || nameInput.value.trim() === "") {
+      alert("Bitte einen Waffennamen eingeben.");
+      return;
+    }
+
+    const newWeapon = {
+      id: "w-" + Date.now(),
+      name: nameInput.value.trim(),
+      type: document.getElementById("weapon-preset-select")?.value || "Eigene Waffe", // weapon class preset
+      category: typeSelect ? typeSelect.value : "Nahkampf", // Nahkampf, Fernkampf, Magie
+      dmg: dmgInput ? dmgInput.value.trim() : "1W10",
+      bonus: parseInt(bonusInput?.value) || 0,
+      desc: descInput ? descInput.value.trim() : ""
+    };
+
+    this.character.weapons.push(newWeapon);
+    this.character.save();
+
+    // Reset Form
+    nameInput.value = "";
+    if (dmgInput) dmgInput.value = "1W10";
+    if (bonusInput) bonusInput.value = "0";
+    if (descInput) descInput.value = "";
+    const presetSelect = document.getElementById("weapon-preset-select");
+    if (presetSelect) presetSelect.value = "";
+
+    this.renderWeaponsList();
+    this.renderAbilities();
+    this.app.updateSummary();
+    this.app.showNotification(`Waffe "${newWeapon.name}" hinzugefügt.`);
+  },
+
+  deleteWeapon(id) {
+    const weapon = this.character.weapons.find(w => w.id === id);
+    if (!weapon) return;
+
+    if (!confirm(`Waffe "${weapon.name}" wirklich löschen?`)) return;
+
+    this.character.weapons = this.character.weapons.filter(w => w.id !== id);
+    this.character.save();
+
+    this.renderWeaponsList();
+    this.renderAbilities();
+    this.app.updateSummary();
+  },
+
+  renderWeaponsList() {
+    const container = document.getElementById("weapons-list-container");
+    if (!container) return;
+    container.innerHTML = "";
+
+    if (this.character.weapons.length === 0) {
+      container.innerHTML = `<div class="empty-state">Noch keine Waffen ausgerüstet.</div>`;
+      return;
+    }
+
+    this.character.weapons.forEach(w => {
+      const card = document.createElement("div");
+      card.className = "inventory-card glass weapon";
+      card.innerHTML = `
+        <div class="card-details">
+          <div class="card-title-row">
+            <h4 class="card-name">${w.name}</h4>
+            <span class="badge badge-gold">${w.dmg} ${w.bonus ? `(+${w.bonus})` : ""}</span>
+          </div>
+          <p class="card-meta">Typ: ${w.type || "Eigene"} (${w.category})</p>
+          ${w.desc ? `<p class="card-desc">${w.desc}</p>` : ""}
+        </div>
+        <button class="btn-delete-card" onclick="WeaponsTab.deleteWeapon('${w.id}')" title="Löschen">×</button>
+      `;
+      container.appendChild(card);
+    });
+  },
+
+  addItemFromForm() {
+    const nameInput = document.getElementById("item-name-input");
+    const countInput = document.getElementById("item-count-input");
+    const descInput = document.getElementById("item-desc-input");
+
+    if (!nameInput || nameInput.value.trim() === "") {
+      alert("Bitte einen Gegenstandsnamen eingeben.");
+      return;
+    }
+
+    const newItem = {
+      id: "i-" + Date.now(),
+      name: nameInput.value.trim(),
+      count: parseInt(countInput ? countInput.value : 1) || 1,
+      desc: descInput ? descInput.value.trim() : ""
+    };
+
+    this.character.items.push(newItem);
+    this.character.save();
+
+    nameInput.value = "";
+    if (countInput) countInput.value = "1";
+    if (descInput) descInput.value = "";
+
+    this.renderItemsList();
+    this.app.updateSummary();
+  },
+
+  deleteItem(id) {
+    this.character.items = this.character.items.filter(i => i.id !== id);
+    this.character.save();
+    this.renderItemsList();
+    this.app.updateSummary();
+  },
+
+  adjustItemCount(id, amount) {
+    const item = this.character.items.find(i => i.id === id);
+    if (item) {
+      item.count = Math.max(1, item.count + amount);
+      this.character.save();
+      this.renderItemsList();
+      this.app.updateSummary();
+    }
+  },
+
+  renderItemsList() {
+    const container = document.getElementById("items-list-container");
+    if (!container) return;
+    container.innerHTML = "";
+
+    if (this.character.items.length === 0) {
+      container.innerHTML = `<div class="empty-state">Das Inventar ist leer.</div>`;
+      return;
+    }
+
+    this.character.items.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "inventory-card glass item";
+      card.innerHTML = `
+        <div class="card-details">
+          <div class="card-title-row">
+            <h4 class="card-name">${item.name}</h4>
+            <div class="count-adjuster">
+              <button class="btn-count-adjust" onclick="WeaponsTab.adjustItemCount('${item.id}', -1)">-</button>
+              <span class="count-display">${item.count}</span>
+              <button class="btn-count-adjust" onclick="WeaponsTab.adjustItemCount('${item.id}', 1)">+</button>
+            </div>
+          </div>
+          ${item.desc ? `<p class="card-desc">${item.desc}</p>` : ""}
+        </div>
+        <button class="btn-delete-card" onclick="WeaponsTab.deleteItem('${item.id}')" title="Löschen">×</button>
+      `;
+      container.appendChild(card);
+    });
+  },
+
+  // Calculate and display all unlocked abilities (General & Weapon-based)
+  renderAbilities() {
+    const generalContainer = document.getElementById("unlocked-general-abilities");
+    const weaponContainer = document.getElementById("unlocked-weapon-abilities");
+
+    if (!generalContainer || !weaponContainer) return;
+
+    generalContainer.innerHTML = "";
+    weaponContainer.innerHTML = "";
+
+    // 1. Check General Abilities (Nahkampf, Fernkampf, Tierdressur)
+    const nkVal = this.character.getSkillTotalValue("Nahkampf", "Handeln");
+    const fkVal = this.character.getSkillTotalValue("Fernkampf", "Handeln");
+    const tdVal = this.character.getSkillTotalValue("Tierdressur", "Handeln");
+
+    let generalUnlocked = [];
+
+    HTBAH_GENERAL_ABILITIES["Nahkampf"].forEach(ab => {
+      if (nkVal >= ab.req) generalUnlocked.push({ ...ab, source: "Nahkampf" });
+    });
+
+    HTBAH_GENERAL_ABILITIES["Fernkampf"].forEach(ab => {
+      if (fkVal >= ab.req) generalUnlocked.push({ ...ab, source: "Fernkampf" });
+    });
+
+    HTBAH_GENERAL_ABILITIES["Tierdressur"].forEach(ab => {
+      if (tdVal >= ab.req) generalUnlocked.push({ ...ab, source: "Tierdressur" });
+    });
+
+    if (generalUnlocked.length === 0) {
+      generalContainer.innerHTML = `<div class="empty-state">Keine allgemeinen Kampffähigkeiten freigeschaltet (erfordert höhere Nahkampf-, Fernkampf- oder Tierdressur-Werte).</div>`;
+    } else {
+      generalUnlocked.forEach(ab => {
+        const item = this.createAbilityItem(ab.name, ab.req, ab.source, ab.desc);
+        generalContainer.appendChild(item);
+      });
+    }
+
+    // 2. Check Weapon-specific Abilities based on carried weapons
+    // We get unique weapon types currently carried
+    const carriedWeaponTypes = [...new Set(this.character.weapons.map(w => w.type))].filter(Boolean);
+    let weaponUnlocked = [];
+
+    carriedWeaponTypes.forEach(wType => {
+      const weaponPresets = HTBAH_WEAPON_SKILLS[wType];
+      if (!weaponPresets) return;
+
+      // Determine which talent governs this weapon
+      const talentName = weaponPresets.talent;
+      // Get talent group
+      const talentGroup = talentName === "Arkane Kunde" ? "Wissen" : "Handeln";
+      const talentVal = this.character.getSkillTotalValue(talentName, talentGroup);
+
+      weaponPresets.skills.forEach(skill => {
+        if (talentVal >= skill.req) {
+          weaponUnlocked.push({
+            name: skill.name,
+            req: skill.req,
+            source: `${wType} (${talentName})`,
+            desc: skill.desc
+          });
+        }
+      });
+    });
+
+    if (weaponUnlocked.length === 0) {
+      weaponContainer.innerHTML = `
+        <div class="empty-state">
+          Keine waffenspezifischen Fähigkeiten freigeschaltet.
+          <p class="subtext">Erfordert ausgerüstete Waffen vom passenden Typ (z.B. Dolche, Bögen, Arkanstab) und entsprechende Punktwerte in den Talenten.</p>
+        </div>`;
+    } else {
+      weaponUnlocked.forEach(ab => {
+        const item = this.createAbilityItem(ab.name, ab.req, ab.source, ab.desc);
+        weaponContainer.appendChild(item);
+      });
+    }
+  },
+
+  createAbilityItem(name, req, source, desc) {
+    const el = document.createElement("div");
+    el.className = "ability-item glass";
+    el.innerHTML = `
+      <div class="ability-header">
+        <h5 class="ability-title">${name}</h5>
+        <span class="badge badge-gold">${source} (Ab ${req} Pkt.)</span>
+      </div>
+      <p class="ability-desc">${desc}</p>
+    `;
+    return el;
+  }
+};
+
+window.WeaponsTab = WeaponsTab;
