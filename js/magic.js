@@ -91,7 +91,7 @@ const MagicTab = {
     container.innerHTML = "";
 
     const school = this.character.magicSchool;
-    const spells = HTBAH_SPELLS[school] || [];
+    const spells = this.character.getSpellsForSchool(school) || [];
     
     // Filter spells based on search query
     const filteredSpells = spells.filter(spell => {
@@ -105,39 +105,23 @@ const MagicTab = {
     }
 
     filteredSpells.forEach(spell => {
-      const isKnown = this.character.knownSpells.includes(spell.name);
       const card = document.createElement("div");
-      card.className = `spell-card glass ${isKnown ? "known" : ""}`;
+      card.className = "spell-card glass";
       
+      const escapedDisplayName = spell.displayName.replace(/'/g, "\\'");
       card.innerHTML = `
         <div class="spell-header">
-          <label class="spell-checkbox-container">
-            <input type="checkbox" ${isKnown ? "checked" : ""} onchange="MagicTab.toggleSpell('${spell.name}')">
-            <span class="checkmark"></span>
-            <span class="spell-name-label">${spell.name}</span>
-          </label>
+          <span class="spell-name-label" style="font-weight: 600; color: var(--color-gold);">${spell.displayName}</span>
           <span class="spell-cost-badge">${spell.cost} Arkaneum</span>
         </div>
         <p class="spell-desc">${spell.desc}</p>
         <div class="spell-footer">
-          <button class="btn-primary-sm btn-cast" ${!isKnown || this.character.currentArkaneum < spell.cost ? "disabled" : ""} onclick="MagicTab.castSpell('${spell.name}', ${spell.cost})">Zaubern</button>
+          <button class="btn-primary-sm btn-cast" ${this.character.currentArkaneum < spell.cost ? "disabled" : ""} onclick="MagicTab.castSpell('${escapedDisplayName}', ${spell.cost})">Zaubern</button>
         </div>
       `;
 
       container.appendChild(card);
     });
-  },
-
-  toggleSpell(spellName) {
-    const index = this.character.knownSpells.indexOf(spellName);
-    if (index === -1) {
-      this.character.knownSpells.push(spellName);
-    } else {
-      this.character.knownSpells.splice(index, 1);
-    }
-    this.character.save();
-    this.renderSpellsList();
-    this.app.updateSummary();
   },
 
   castSpell(spellName, cost) {
@@ -195,7 +179,7 @@ const MagicTab = {
 
     // Check Arkanfluch: If current Arkaneum < cost of cheapest spell in school
     const school = this.character.magicSchool;
-    const spells = HTBAH_SPELLS[school] || [];
+    const spells = this.character.getSpellsForSchool(school) || [];
     let minCost = 5; // Default fallback
     if (spells.length > 0) {
       minCost = Math.min(...spells.map(s => s.cost));

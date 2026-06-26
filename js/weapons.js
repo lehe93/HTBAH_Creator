@@ -1,6 +1,9 @@
 // HTBAH-Creator - Weapons and Inventory Tab Controller
 
 const WeaponsTab = {
+  editingWeaponId: null,
+  editingItemId: null,
+
   init(character, app) {
     this.character = character;
     this.app = app;
@@ -31,6 +34,14 @@ const WeaponsTab = {
       formItem.addEventListener("submit", (e) => {
         e.preventDefault();
         this.addItemFromForm();
+      });
+    }
+
+    // Item preset selector change
+    const itemPresetSelect = document.getElementById("item-preset-select");
+    if (itemPresetSelect) {
+      itemPresetSelect.addEventListener("change", (e) => {
+        this.fillItemFormFromPreset(e.target.value);
       });
     }
 
@@ -70,14 +81,33 @@ const WeaponsTab = {
 
     // Populate weapon preset selector
     const presetSelect = document.getElementById("weapon-preset-select");
-    if (presetSelect && presetSelect.options.length <= 1) {
+    if (presetSelect) {
+      const selectedValue = presetSelect.value;
       presetSelect.innerHTML = `<option value="">-- Preset wählen --</option>`;
-      for (const type in HTBAH_WEAPON_SKILLS) {
+      const allPresets = this.getWeaponPresets();
+      for (const type in allPresets) {
         const opt = document.createElement("option");
         opt.value = type;
-        opt.textContent = `${type} (${HTBAH_WEAPON_SKILLS[type].dmg})`;
+        opt.textContent = `${type} (${allPresets[type].dmg})`;
         presetSelect.appendChild(opt);
       }
+      presetSelect.value = selectedValue;
+    }
+
+    // Populate item preset selector
+    const itemPresetSelect = document.getElementById("item-preset-select");
+    if (itemPresetSelect) {
+      const selectedValue = itemPresetSelect.value;
+      itemPresetSelect.innerHTML = `<option value="">-- Vorlage wählen --</option>`;
+      if (this.character.customItems) {
+        this.character.customItems.forEach(item => {
+          const opt = document.createElement("option");
+          opt.value = item.name;
+          opt.textContent = item.name;
+          itemPresetSelect.appendChild(opt);
+        });
+      }
+      itemPresetSelect.value = selectedValue;
     }
 
     // Adapt layout for classic mode (hide abilities column and make grid 1-column)
@@ -110,7 +140,8 @@ const WeaponsTab = {
       return;
     }
 
-    const preset = HTBAH_WEAPON_SKILLS[presetName];
+    const allPresets = this.getWeaponPresets();
+    const preset = allPresets[presetName];
     if (preset) {
       if (nameInput) nameInput.value = presetName;
       if (typeSelect) {
@@ -168,6 +199,9 @@ const WeaponsTab = {
     if (!confirm(`Waffe "${weapon.name}" wirklich löschen?`)) return;
 
     this.character.weapons = this.character.weapons.filter(w => w.id !== id);
+    if (this.editingWeaponId === id) {
+      this.editingWeaponId = null;
+    }
     this.character.save();
 
     this.renderWeaponsList();
@@ -187,18 +221,49 @@ const WeaponsTab = {
 
     this.character.weapons.forEach(w => {
       const card = document.createElement("div");
-      card.className = "inventory-card glass weapon";
-      card.innerHTML = `
-        <div class="card-details">
-          <div class="card-title-row">
-            <h4 class="card-name">${w.name}</h4>
-            <span class="badge badge-gold">${w.dmg} ${w.bonus ? `(+${w.bonus})` : ""}</span>
+      const isEditing = this.editingWeaponId === w.id;
+      card.className = "inventory-card glass weapon" + (isEditing ? " editing" : "");
+      
+      if (isEditing) {
+        card.innerHTML = `
+          <form onsubmit="event.preventDefault(); WeaponsTab.saveWeaponEdit('${w.id}')" class="edit-form-inline">
+            <div class="edit-form-row">
+              <input type="text" id="edit-weapon-name-${w.id}" value="${w.name}" placeholder="Name der Waffe" required>
+              <input type="text" id="edit-weapon-dmg-${w.id}" value="${w.dmg}" placeholder="Grundschaden" class="short" required>
+            </div>
+            <div class="edit-form-row">
+              <select id="edit-weapon-category-${w.id}">
+                <option value="Nahkampf" ${w.category === "Nahkampf" ? "selected" : ""}>Nahkampf</option>
+                <option value="Fernkampf" ${w.category === "Fernkampf" ? "selected" : ""}>Fernkampf</option>
+                <option value="Magie" ${w.category === "Magie" ? "selected" : ""}>Magie (Arkanfokus)</option>
+              </select>
+              <input type="number" id="edit-weapon-bonus-${w.id}" value="${w.bonus}" placeholder="Bonus" class="short">
+            </div>
+            <div class="edit-form-row">
+              <input type="text" id="edit-weapon-desc-${w.id}" value="${w.desc}" placeholder="Beschreibung / Effekte">
+            </div>
+            <div class="edit-form-actions">
+              <button type="submit" class="btn-primary-sm">Speichern</button>
+              <button type="button" class="btn-secondary-sm" onclick="WeaponsTab.cancelWeaponEdit()">Abbrechen</button>
+            </div>
+          </form>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="card-details">
+            <div class="card-title-row">
+              <h4 class="card-name">${w.name}</h4>
+              <span class="badge badge-gold">${w.dmg} ${w.bonus ? `(+${w.bonus})` : ""}</span>
+            </div>
+            <p class="card-meta">Typ: ${w.type || "Eigene"} (${w.category})</p>
+            ${w.desc ? `<p class="card-desc">${w.desc}</p>` : ""}
           </div>
-          <p class="card-meta">Typ: ${w.type || "Eigene"} (${w.category})</p>
-          ${w.desc ? `<p class="card-desc">${w.desc}</p>` : ""}
-        </div>
-        <button class="btn-delete-card" onclick="WeaponsTab.deleteWeapon('${w.id}')" title="Löschen">×</button>
-      `;
+          <div class="card-actions">
+            <button class="btn-edit-card" onclick="WeaponsTab.startWeaponEdit('${w.id}')" title="Bearbeiten">✏️</button>
+            <button class="btn-delete-card" onclick="WeaponsTab.deleteWeapon('${w.id}')" title="Löschen">×</button>
+          </div>
+        `;
+      }
       container.appendChild(card);
     });
   },
@@ -226,13 +291,23 @@ const WeaponsTab = {
     nameInput.value = "";
     if (countInput) countInput.value = "1";
     if (descInput) descInput.value = "";
-
+    const itemPresetSelect = document.getElementById("item-preset-select");
+    if (itemPresetSelect) itemPresetSelect.value = "";
+ 
     this.renderItemsList();
     this.app.updateSummary();
   },
 
   deleteItem(id) {
+    const item = this.character.items.find(i => i.id === id);
+    if (!item) return;
+
+    if (!confirm(`Gegenstand "${item.name}" wirklich löschen?`)) return;
+
     this.character.items = this.character.items.filter(i => i.id !== id);
+    if (this.editingItemId === id) {
+      this.editingItemId = null;
+    }
     this.character.save();
     this.renderItemsList();
     this.app.updateSummary();
@@ -260,21 +335,44 @@ const WeaponsTab = {
 
     this.character.items.forEach(item => {
       const card = document.createElement("div");
-      card.className = "inventory-card glass item";
-      card.innerHTML = `
-        <div class="card-details">
-          <div class="card-title-row">
-            <h4 class="card-name">${item.name}</h4>
-            <div class="count-adjuster">
-              <button class="btn-count-adjust" onclick="WeaponsTab.adjustItemCount('${item.id}', -1)">-</button>
-              <span class="count-display">${item.count}</span>
-              <button class="btn-count-adjust" onclick="WeaponsTab.adjustItemCount('${item.id}', 1)">+</button>
+      const isEditing = this.editingItemId === item.id;
+      card.className = "inventory-card glass item" + (isEditing ? " editing" : "");
+      
+      if (isEditing) {
+        card.innerHTML = `
+          <form onsubmit="event.preventDefault(); WeaponsTab.saveItemEdit('${item.id}')" class="edit-form-inline">
+            <div class="edit-form-row">
+              <input type="text" id="edit-item-name-${item.id}" value="${item.name}" placeholder="Gegenstandsname" required>
+              <input type="number" id="edit-item-count-${item.id}" value="${item.count}" placeholder="Anzahl" class="short" min="1" required>
             </div>
+            <div class="edit-form-row">
+              <input type="text" id="edit-item-desc-${item.id}" value="${item.desc}" placeholder="Kurzbeschreibung">
+            </div>
+            <div class="edit-form-actions">
+              <button type="submit" class="btn-primary-sm">Speichern</button>
+              <button type="button" class="btn-secondary-sm" onclick="WeaponsTab.cancelItemEdit()">Abbrechen</button>
+            </div>
+          </form>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="card-details">
+            <div class="card-title-row">
+              <h4 class="card-name">${item.name}</h4>
+              <div class="count-adjuster">
+                <button class="btn-count-adjust" onclick="WeaponsTab.adjustItemCount('${item.id}', -1)">-</button>
+                <span class="count-display">${item.count}</span>
+                <button class="btn-count-adjust" onclick="WeaponsTab.adjustItemCount('${item.id}', 1)">+</button>
+              </div>
+            </div>
+            ${item.desc ? `<p class="card-desc">${item.desc}</p>` : ""}
           </div>
-          ${item.desc ? `<p class="card-desc">${item.desc}</p>` : ""}
-        </div>
-        <button class="btn-delete-card" onclick="WeaponsTab.deleteItem('${item.id}')" title="Löschen">×</button>
-      `;
+          <div class="card-actions">
+            <button class="btn-edit-card" onclick="WeaponsTab.startItemEdit('${item.id}')" title="Bearbeiten">✏️</button>
+            <button class="btn-delete-card" onclick="WeaponsTab.deleteItem('${item.id}')" title="Löschen">×</button>
+          </div>
+        `;
+      }
       container.appendChild(card);
     });
   },
@@ -323,7 +421,8 @@ const WeaponsTab = {
     let weaponUnlocked = [];
 
     carriedWeaponTypes.forEach(wType => {
-      const weaponPresets = HTBAH_WEAPON_SKILLS[wType];
+      const allPresets = this.getWeaponPresets();
+      const weaponPresets = allPresets[wType];
       if (!weaponPresets) return;
 
       // Determine which talent governs this weapon
@@ -369,6 +468,130 @@ const WeaponsTab = {
       <p class="ability-desc">${desc}</p>
     `;
     return el;
+  },
+
+  startWeaponEdit(id) {
+    this.editingWeaponId = id;
+    this.editingItemId = null; // Abort other editing if active
+    this.renderWeaponsList();
+  },
+
+  cancelWeaponEdit() {
+    this.editingWeaponId = null;
+    this.renderWeaponsList();
+  },
+
+  saveWeaponEdit(id) {
+    const nameInput = document.getElementById(`edit-weapon-name-${id}`);
+    const dmgInput = document.getElementById(`edit-weapon-dmg-${id}`);
+    const categorySelect = document.getElementById(`edit-weapon-category-${id}`);
+    const bonusInput = document.getElementById(`edit-weapon-bonus-${id}`);
+    const descInput = document.getElementById(`edit-weapon-desc-${id}`);
+
+    if (!nameInput || nameInput.value.trim() === "") {
+      alert("Bitte einen Waffennamen eingeben.");
+      return;
+    }
+
+    const weapon = this.character.weapons.find(w => w.id === id);
+    if (weapon) {
+      weapon.name = nameInput.value.trim();
+      weapon.dmg = dmgInput ? dmgInput.value.trim() : "1W10";
+      weapon.category = categorySelect ? categorySelect.value : "Nahkampf";
+      weapon.bonus = parseInt(bonusInput?.value) || 0;
+      weapon.desc = descInput ? descInput.value.trim() : "";
+
+      this.character.save();
+      this.app.showNotification(`Waffe "${weapon.name}" aktualisiert.`);
+    }
+
+    this.editingWeaponId = null;
+    this.renderWeaponsList();
+    this.renderAbilities();
+    this.app.updateSummary();
+  },
+
+  startItemEdit(id) {
+    this.editingItemId = id;
+    this.editingWeaponId = null; // Abort other editing if active
+    this.renderItemsList();
+  },
+
+  cancelItemEdit() {
+    this.editingItemId = null;
+    this.renderItemsList();
+  },
+
+  saveItemEdit(id) {
+    const nameInput = document.getElementById(`edit-item-name-${id}`);
+    const countInput = document.getElementById(`edit-item-count-${id}`);
+    const descInput = document.getElementById(`edit-item-desc-${id}`);
+
+    if (!nameInput || nameInput.value.trim() === "") {
+      alert("Bitte einen Gegenstandsnamen eingeben.");
+      return;
+    }
+
+    const item = this.character.items.find(i => i.id === id);
+    if (item) {
+      item.name = nameInput.value.trim();
+      item.count = parseInt(countInput ? countInput.value : 1) || 1;
+      item.desc = descInput ? descInput.value.trim() : "";
+
+      this.character.save();
+      this.app.showNotification(`Gegenstand "${item.name}" aktualisiert.`);
+    }
+
+    this.editingItemId = null;
+    this.renderItemsList();
+    this.app.updateSummary();
+  },
+
+  getWeaponPresets() {
+    const presets = {};
+    const modMap = this.character.modifiedStandardWeapons || {};
+    for (const key in HTBAH_WEAPON_SKILLS) {
+      const mod = modMap[key];
+      presets[key] = {
+        ...HTBAH_WEAPON_SKILLS[key],
+        dmg: mod ? mod.dmg : HTBAH_WEAPON_SKILLS[key].dmg,
+        desc: mod ? mod.desc : HTBAH_WEAPON_SKILLS[key].desc,
+        talent: mod ? mod.talent : HTBAH_WEAPON_SKILLS[key].talent,
+        isCustom: false,
+        isModified: !!mod
+      };
+    }
+    if (this.character.customWeapons) {
+      this.character.customWeapons.forEach(w => {
+        presets[w.name] = {
+          dmg: w.dmg,
+          desc: w.desc,
+          talent: w.talent,
+          isCustom: true,
+          skills: []
+        };
+      });
+    }
+    return presets;
+  },
+
+  fillItemFormFromPreset(presetName) {
+    const nameInput = document.getElementById("item-name-input");
+    const descInput = document.getElementById("item-desc-input");
+
+    if (!presetName) {
+      if (nameInput) nameInput.value = "";
+      if (descInput) descInput.value = "";
+      return;
+    }
+
+    if (this.character.customItems) {
+      const preset = this.character.customItems.find(i => i.name === presetName);
+      if (preset) {
+        if (nameInput) nameInput.value = preset.name;
+        if (descInput) descInput.value = preset.desc;
+      }
+    }
   }
 };
 

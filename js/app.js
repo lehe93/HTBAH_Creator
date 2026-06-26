@@ -81,29 +81,16 @@ const App = {
     // Species select handler
     const speciesSelect = document.getElementById("char-species");
     if (speciesSelect) {
-      // Add custom species option dynamically if configured
       this.populateSpeciesDropdown();
 
       speciesSelect.addEventListener("change", (e) => {
         this.character.species = e.target.value;
         this.character.save();
-        this.toggleCustomSpeciesVisibility();
         this.updateSummary();
+        this.renderSpeciesInfoPanel();
 
         // Refresh skills tab since changing species updates modifier badges & totals!
         SkillsTab.render();
-      });
-    }
-
-    const customSpeciesInput = document.getElementById("char-custom-species-input");
-    if (customSpeciesInput) {
-      customSpeciesInput.addEventListener("input", (e) => {
-        this.character.customSpeciesName = e.target.value;
-        this.character.save();
-        this.updateSummary();
-
-        // Render settings editor if visible since it holds the custom name
-        SettingsTab.render();
       });
     }
 
@@ -143,36 +130,50 @@ const App = {
     const speciesSelect = document.getElementById("char-species");
     if (!speciesSelect) return;
 
-    // Clear and refill dropdown
     speciesSelect.innerHTML = "";
 
-    // Add standard presets
-    HTBAH_SPECIES.forEach(s => {
+    // Add all species (standard + custom) from character model
+    this.character.getAllSpecies().forEach(s => {
       const opt = document.createElement("option");
-      opt.value = s.name;
+      opt.value = s.id;
       opt.textContent = `${s.name} (${s.origin})`;
       speciesSelect.appendChild(opt);
     });
 
-    // Add Custom Species option
-    const customOpt = document.createElement("option");
-    customOpt.value = "Custom";
-    customOpt.textContent = "[Eigene Spezies]";
-    speciesSelect.appendChild(customOpt);
-
     speciesSelect.value = this.character.species;
+    this.renderSpeciesInfoPanel();
+  },
+
+  renderSpeciesInfoPanel() {
+    const panel = document.getElementById("species-info-panel");
+    if (!panel) return;
+    const details = this.character.speciesDetails;
+    if (!details) { panel.innerHTML = ""; return; }
+
+    const mods = details.mods || {};
+    const modEntries = Object.entries(mods);
+    if (modEntries.length === 0 && !details.special) {
+      panel.innerHTML = "";
+      return;
+    }
+
+    const bonuses = modEntries.filter(([, v]) => v > 0)
+      .map(([k, v]) => `<span class="species-badge bonus">+${v} ${k}</span>`).join("");
+    const maluses = modEntries.filter(([, v]) => v < 0)
+      .map(([k, v]) => `<span class="species-badge malus">${v} ${k}</span>`).join("");
+
+    panel.innerHTML = `
+      <div class="species-info-box glass">
+        <div class="species-info-name">${details.name} <span class="species-info-origin">(${details.origin})</span></div>
+        ${details.desc ? `<p class="species-info-desc">${details.desc}</p>` : ""}
+        ${modEntries.length > 0 ? `<div class="species-mod-chips">${bonuses}${maluses}</div>` : ""}
+        ${details.special && details.special !== "Keine" ? `<div class="species-special"><strong>Sonderfähigkeit:</strong> ${details.special}</div>` : ""}
+      </div>
+    `;
   },
 
   toggleCustomSpeciesVisibility() {
-    const speciesSelect = document.getElementById("char-species");
-    const customGroup = document.getElementById("char-custom-species-group");
-    if (speciesSelect && customGroup) {
-      if (speciesSelect.value === "Custom") {
-        customGroup.classList.remove("hidden");
-      } else {
-        customGroup.classList.add("hidden");
-      }
-    }
+    // Legacy stub – no longer needed, kept to avoid JS errors if called elsewhere
   },
 
   setupLevelListeners() {
@@ -209,7 +210,9 @@ const App = {
     const xpInput = document.getElementById("level-xp-input");
     if (xpInput) {
       xpInput.addEventListener("input", (e) => {
-        this.character.xp = Math.max(0, parseInt(e.target.value) || 0);
+        const val = Math.max(0, parseInt(e.target.value) || 0);
+        this.character.updateXp(val);
+        xpInput.value = this.character.xp;
         this.character.save();
 
         // Sync level input dynamically
@@ -230,10 +233,10 @@ const App = {
       milestoneInput.addEventListener("input", (e) => {
         const val = Math.max(1, parseInt(e.target.value) || 1);
         if (this.character.levelMode === "xp") {
-          const minXp = this.character.getXpForLevel(val);
-          this.character.xp = minXp;
+          this.character.xpLevel = val;
+          this.character.xp = 0;
           const xpInput = document.getElementById("level-xp-input");
-          if (xpInput) xpInput.value = minXp;
+          if (xpInput) xpInput.value = 0;
         } else {
           this.character.milestoneLevel = val;
         }
@@ -373,13 +376,7 @@ const App = {
       if (el) el.value = this.character[f.prop];
     });
 
-    const customSpeciesInput = document.getElementById("char-custom-species-input");
-    if (customSpeciesInput) {
-      customSpeciesInput.value = this.character.customSpeciesName || "";
-    }
-
     this.populateSpeciesDropdown();
-    this.toggleCustomSpeciesVisibility();
     this.updatePortraitDisplay();
   },
 
@@ -410,6 +407,9 @@ const App = {
       milestoneGroup?.classList.remove("hidden");
       xpGroup?.classList.add("hidden");
     }
+
+    this.updateXpProgressBar();
+    this.updateLevelTableHighlight();
   },
 
   updatePortraitDisplay() {
@@ -486,7 +486,8 @@ const App = {
         const arValEl = document.getElementById("summary-magic-ar");
         const arBarEl = document.getElementById("summary-magic-ar-bar");
 
-        if (schoolEl) schoolEl.textContent = this.character.magicSchool;
+        const schoolObj = this.character.getMagicSchools().find(s => s.id === this.character.magicSchool);
+        if (schoolEl) schoolEl.textContent = schoolObj ? schoolObj.name : this.character.magicSchool;
         if (arValEl) arValEl.textContent = `${this.character.currentArkaneum} / ${this.character.maxArkaneum}`;
         if (arBarEl) {
           const pct = this.character.maxArkaneum > 0 ? (this.character.currentArkaneum / this.character.maxArkaneum) * 100 : 0;
@@ -533,6 +534,99 @@ const App = {
     if (window.SkillsTab && typeof window.SkillsTab.updateBudgetDisplay === "function") {
       window.SkillsTab.updateBudgetDisplay();
     }
+
+    // 9. Update Geistesblitzpunkte (GBP) checkboxes in sidebar
+    this.updateGbpCheckboxes();
+
+    // 10. Update XP progress bar and level table highlight
+    this.updateXpProgressBar();
+    this.updateLevelTableHighlight();
+  },
+
+  updateGbpCheckboxes() {
+    const groups = ["Handeln", "Wissen", "Soziales"];
+    groups.forEach(group => {
+      const container = document.getElementById(`gbp-checkboxes-${group}`);
+      if (!container) return;
+      container.innerHTML = "";
+
+      const maxGbp = this.character.getGeistesblitzpunkte(group);
+
+      // Sync array size in character data
+      if (!this.character.gbpUsed) {
+        this.character.gbpUsed = { "Handeln": [], "Wissen": [], "Soziales": [] };
+      }
+      if (!this.character.gbpUsed[group]) {
+        this.character.gbpUsed[group] = [];
+      }
+
+      const usedArray = this.character.gbpUsed[group];
+      // Adjust size
+      if (usedArray.length < maxGbp) {
+        while (usedArray.length < maxGbp) usedArray.push(false);
+      } else if (usedArray.length > maxGbp) {
+        usedArray.length = maxGbp;
+      }
+
+      for (let i = 0; i < maxGbp; i++) {
+        const isChecked = usedArray[i];
+        const wrapper = document.createElement("label");
+        wrapper.className = "gbp-checkbox-wrapper";
+        wrapper.title = `${group}: Geistesblitzpunkt ${i + 1} verbrauchen`;
+        wrapper.innerHTML = `
+          <input type="checkbox" ${isChecked ? "checked" : ""} data-group="${group}" data-index="${i}">
+          <span class="gbp-box"></span>
+        `;
+
+        const input = wrapper.querySelector("input");
+        input.addEventListener("change", (e) => {
+          this.character.gbpUsed[group][i] = e.target.checked;
+          this.character.save();
+        });
+
+        container.appendChild(wrapper);
+      }
+    });
+  },
+
+  updateXpProgressBar() {
+    const container = document.getElementById("xp-progress-container");
+    const label = document.getElementById("xp-progress-label");
+    const bar = document.getElementById("xp-progress-bar");
+    if (!container || !label || !bar) return;
+
+    if (this.character.levelMode !== "xp") {
+      container.style.display = "none";
+      return;
+    }
+    container.style.display = "";
+
+    const currentLevel = this.character.xpLevel || 1;
+    const currentXp = this.character.xp || 0;
+    const requiredXp = this.character.getXpForLevel(currentLevel + 1);
+
+    if (requiredXp <= 0) {
+      // Max level reached
+      label.textContent = `Stufe ${currentLevel} · Maximalstufe erreicht!`;
+      bar.style.width = "100%";
+    } else {
+      const pct = Math.min(100, (currentXp / requiredXp) * 100);
+      const reqFormatted = requiredXp.toLocaleString("de-DE");
+      label.textContent = `Stufe ${currentLevel} · ${currentXp.toLocaleString("de-DE")} / ${reqFormatted} EP`;
+      bar.style.width = `${pct}%`;
+    }
+  },
+
+  updateLevelTableHighlight() {
+    const currentLevel = this.character.level;
+    // Remove all existing highlights
+    for (let i = 1; i <= 11; i++) {
+      const row = document.getElementById(`level-row-${i}`);
+      if (row) row.classList.remove("active");
+    }
+    // Highlight current level
+    const activeRow = document.getElementById(`level-row-${currentLevel}`);
+    if (activeRow) activeRow.classList.add("active");
   },
 
   showNotification(text) {

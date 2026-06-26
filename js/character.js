@@ -13,16 +13,16 @@ class HTBAHCharacter {
     this.job = "";
     this.familyStatus = "";
     this.religion = "";
-    this.species = "Morbianer"; // Preset or "Custom"
-    this.customSpeciesName = "";
-    this.customSpeciesMods = {}; // { skillName: value }
-    this.customSpeciesSpecial = "";
+    this.species = "Morbianer"; // Standard species name or custom species ID
+    this.modifiedStandardSpecies = {}; // { speciesName: { name, origin, desc, special, mods } }
+    this.customSpeciesList = [];        // [ { id, name, origin, desc, special, mods } ]
     this.biography = "";
     this.portrait = ""; // Data URL
 
     // Level & XP
     this.levelMode = "xp"; // "xp" or "milestone"
     this.xp = 0;
+    this.xpLevel = 1;
     this.milestoneLevel = 1;
 
     // Magic
@@ -51,22 +51,39 @@ class HTBAHCharacter {
 
     // Settings overrides
     this.customSkills = []; // [ { name, group, desc } ]
+    this.customWeapons = []; // [ { id, name, dmg, talent, desc } ]
+    this.customItems = []; // [ { id, name, desc } ]
+    this.modifiedStandardWeapons = {}; // { weaponName: { dmg, talent, desc } }
+    this.modifiedStandardSkills = {}; // { originalSkillName: { name, group, desc } }
+    this.customMagicSchools = []; // [ { id, name, desc } ]
+    this.modifiedStandardSchools = {}; // { originalSchoolName: { name, desc } }
+    this.customSpells = []; // [ { id, school, name, cost, desc } ]
+    this.modifiedStandardSpells = {}; // { originalSpellName: { name, cost, desc } }
+    this.gbpUsed = { "Handeln": [], "Wissen": [], "Soziales": [] };
   }
 
   // Get active character level
   get level() {
     if (this.levelMode === "xp") {
-      let activeLevel = 1;
-      for (const entry of HTBAH_LEVEL_TABLE) {
-        if (this.xp >= entry.xp) {
-          activeLevel = entry.level;
-        } else {
-          break;
-        }
-      }
-      return activeLevel;
+      return this.xpLevel || 1;
     } else {
       return parseInt(this.milestoneLevel) || 1;
+    }
+  }
+
+  updateXp(newXpProgress) {
+    if (this.levelMode !== "xp") return;
+    this.xp = newXpProgress;
+
+    // Process level-ups iteratively using relative XP requirements
+    while (true) {
+      const required = this.getXpForLevel(this.xpLevel + 1);
+      if (required > 0 && this.xp >= required) {
+        this.xp -= required;
+        this.xpLevel += 1;
+      } else {
+        break;
+      }
     }
   }
 
@@ -120,16 +137,41 @@ class HTBAHCharacter {
 
   // Get details of active species
   get speciesDetails() {
-    if (this.species === "Custom") {
-      return {
-        name: this.customSpeciesName || "Benutzerdefiniert",
-        origin: "Unbekannt",
-        desc: "Eine selbst erstellte Spezies.",
-        mods: this.customSpeciesMods || {},
-        special: this.customSpeciesSpecial || "Keine"
-      };
+    // 1. Custom species from customSpeciesList
+    const custom = this.customSpeciesList?.find(s => s.id === this.species);
+    if (custom) return { ...custom };
+
+    // 2. Standard species (possibly overridden)
+    const standard = HTBAH_SPECIES.find(s => s.name === this.species);
+    if (standard) {
+      const override = this.modifiedStandardSpecies?.[this.species];
+      return override ? { ...standard, ...override } : { ...standard };
     }
-    return HTBAH_SPECIES.find(s => s.name === this.species) || HTBAH_SPECIES[2]; // Default to Morbianer
+
+    // 3. Fallback to Morbianer
+    return { ...HTBAH_SPECIES.find(s => s.name === "Morbianer") };
+  }
+
+  // Get all selectable species: standard (with overrides applied to name) + custom
+  getAllSpecies() {
+    const standard = HTBAH_SPECIES.map(s => {
+      const override = this.modifiedStandardSpecies?.[s.name];
+      return {
+        id: s.name,
+        name: override?.name || s.name,
+        origin: override?.origin || s.origin,
+        isCustom: false,
+        isModified: !!override
+      };
+    });
+    const custom = (this.customSpeciesList || []).map(s => ({
+      id: s.id,
+      name: s.name,
+      origin: s.origin || "Unbekannt",
+      isCustom: true,
+      isModified: false
+    }));
+    return [...standard, ...custom];
   }
 
   // Get species mod for a specific skill
@@ -145,10 +187,15 @@ class HTBAHCharacter {
   getGroupAllocatedSum(groupName) {
     let sum = 0;
     if (this.skillMode === "horseshoe") {
-      // Sum all skills in group
-      const skillsInGroup = HTBAH_SKILLS[groupName] || [];
-      for (const s of skillsInGroup) {
-        sum += this.skillsHorseshoe[s.name] || 0;
+      // Sum all skills in group (checking modified group overrides)
+      for (const defaultGroup in HTBAH_SKILLS) {
+        HTBAH_SKILLS[defaultGroup].forEach(s => {
+          const mod = this.modifiedStandardSkills && this.modifiedStandardSkills[s.name];
+          const activeGroup = mod && mod.group ? mod.group : defaultGroup;
+          if (activeGroup === groupName) {
+            sum += this.skillsHorseshoe[s.name] || 0;
+          }
+        });
       }
       // Also sum custom settings skills belonging to this group
       const customSkillsInGroup = this.customSkills.filter(cs => cs.group === groupName);
@@ -219,22 +266,23 @@ class HTBAHCharacter {
     // Check weapon skills for Arkanstab / Arkanzepter
     // Arkanstab:
     // 25 pts: +lvl+5, 55 pts: +lvl+10, 85 pts: +lvl+15 (needs Arkane Kunde skill)
-    // Arkanzepter:
-    // 25 pts: +lvl+8, 55 pts: +lvl+16, 85 pts: +lvl+24 (needs Arkane Kunde & Arkanzepter equipped)
+    // Arkanzepter & Arkanfokus:
+    // 25 pts: +lvl+8, 55 pts: +lvl+16, 85 pts: +lvl+24 (needs Arkane Kunde & Arkanzepter & Arkanfokus equipped)
     const lvl = this.level;
+    const levelBonus = lvl - 1;
     const hasArkanstab = this.weapons.some(w => w.type === "Arkanstab");
-    const hasArkanzepter = this.weapons.some(w => w.type === "Arkanzepter");
+    const hasArkanzepter = this.weapons.some(w => w.type === "Arkanzepter & Arkanfokus");
 
     if (hasArkanstab && arkaneKundeVal >= 25) {
-      if (arkaneKundeVal >= 85) max += lvl + 15;
-      else if (arkaneKundeVal >= 55) max += lvl + 10;
-      else max += lvl + 5;
+      if (arkaneKundeVal >= 85) max += levelBonus + 15;
+      else if (arkaneKundeVal >= 55) max += levelBonus + 10;
+      else max += levelBonus + 5;
     }
 
     if (hasArkanzepter && arkaneKundeVal >= 25) {
-      if (arkaneKundeVal >= 85) max += lvl + 24;
-      else if (arkaneKundeVal >= 55) max += lvl + 16;
-      else max += lvl + 8;
+      if (arkaneKundeVal >= 85) max += levelBonus + 24;
+      else if (arkaneKundeVal >= 55) max += levelBonus + 16;
+      else max += levelBonus + 8;
     }
 
     return max;
@@ -265,6 +313,46 @@ class HTBAHCharacter {
       if (data) {
         const parsed = JSON.parse(data);
         Object.assign(this, parsed);
+
+        // Migrate old cumulative XP to the new relative system
+        if (this.xpLevel === undefined) {
+          let oldLevel = 1;
+          let tempXp = this.xp || 0;
+          for (const entry of HTBAH_LEVEL_TABLE) {
+            if (tempXp >= entry.xp) {
+              oldLevel = entry.level;
+            } else {
+              break;
+            }
+          }
+          const oldLevelEntry = HTBAH_LEVEL_TABLE.find(e => e.level === oldLevel);
+          const baseCumulativeXp = oldLevelEntry ? oldLevelEntry.xp : 0;
+          this.xpLevel = oldLevel;
+          this.xp = Math.max(0, tempXp - baseCumulativeXp);
+        }
+
+        // Migrate old single custom species to customSpeciesList
+        if (!parsed.customSpeciesList && parsed.customSpeciesName) {
+          const legacyId = "sp_legacy";
+          this.customSpeciesList = [{
+            id: legacyId,
+            name: parsed.customSpeciesName,
+            origin: "Unbekannt",
+            desc: "",
+            special: parsed.customSpeciesSpecial || "",
+            mods: parsed.customSpeciesMods || {}
+          }];
+          if (this.species === "Custom") this.species = legacyId;
+        }
+        if (!this.customSpeciesList) this.customSpeciesList = [];
+        if (!this.modifiedStandardSpecies) this.modifiedStandardSpecies = {};
+
+        if (!this.modifiedStandardWeapons) this.modifiedStandardWeapons = {};
+        if (!this.modifiedStandardSkills) this.modifiedStandardSkills = {};
+        if (!this.customMagicSchools) this.customMagicSchools = [];
+        if (!this.modifiedStandardSchools) this.modifiedStandardSchools = {};
+        if (!this.customSpells) this.customSpells = [];
+        if (!this.modifiedStandardSpells) this.modifiedStandardSpells = {};
         return true;
       }
     } catch (e) {
@@ -284,6 +372,77 @@ class HTBAHCharacter {
     } catch (e) {
       console.error("Failed to save character data:", e);
     }
+  }
+
+  getSkillDisplayName(skillName) {
+    const mod = this.modifiedStandardSkills && this.modifiedStandardSkills[skillName];
+    return mod ? mod.name : skillName;
+  }
+
+  getMagicSchools() {
+    const standardSchools = Object.keys(HTBAH_SPELLS || {});
+    const customSchools = this.customMagicSchools || [];
+    const schools = [];
+    
+    // Add standard schools (taking care of overrides)
+    standardSchools.forEach(school => {
+      const mod = this.modifiedStandardSchools && this.modifiedStandardSchools[school];
+      schools.push({
+        id: school,
+        name: mod ? mod.name : school,
+        desc: mod ? mod.desc : (school === "Elementi" ? "Beherrschung der vier Elemente." : school === "Illusio" ? "Trugbilder und Sinnestäuschungen." : school === "Alchemos" ? "Brauen von Elixieren und Säuren." : "Erschaffen von mechanischen Dienern."),
+        isCustom: false,
+        isModified: !!mod
+      });
+    });
+
+    // Add custom schools
+    customSchools.forEach(cs => {
+      schools.push({
+        id: cs.id,
+        name: cs.name,
+        desc: cs.desc,
+        isCustom: true
+      });
+    });
+
+    return schools;
+  }
+
+  getSpellsForSchool(schoolId) {
+    let spells = [];
+    const standardSpells = HTBAH_SPELLS[schoolId];
+    if (standardSpells) {
+      // Standard school: merge with modifications
+      const mods = this.modifiedStandardSpells || {};
+      spells = standardSpells.map(s => {
+        const mod = mods[s.name];
+        return {
+          name: s.name,
+          displayName: mod && mod.name !== undefined ? mod.name : s.name,
+          cost: mod && mod.cost !== undefined ? mod.cost : s.cost,
+          desc: mod && mod.desc !== undefined ? mod.desc : s.desc,
+          isCustom: false,
+          isModified: !!mod
+        };
+      });
+    }
+    
+    // Add custom spells for this school
+    const customSpells = this.customSpells || [];
+    customSpells.forEach(s => {
+      if (s.school === schoolId) {
+        spells.push({
+          id: s.id,
+          name: s.name,
+          displayName: s.name,
+          cost: s.cost,
+          desc: s.desc,
+          isCustom: true
+        });
+      }
+    });
+    return spells;
   }
 
   // Generate JSON string for export

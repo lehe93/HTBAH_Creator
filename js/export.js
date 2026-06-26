@@ -55,21 +55,25 @@ const ExportTab = {
     };
 
     const drawTitle = () => {
-      // Golden Accent Header bar
-      doc.setFillColor(201, 168, 76); // Gold accent
-      doc.rect(leftMargin, y, width, 2, "F");
-      y += 6;
-
+      // Main Title
       doc.setFont("Helvetica", "bold");
       doc.setFontSize(22);
       doc.setTextColor(40, 40, 40);
-      doc.text("HOW TO BE A HERO", leftMargin, y);
-      
+      doc.text("HOW TO BE A HERO", leftMargin, y + 4);
+      y += 10;
+
+      // Subtitle (below the main title with a clean line break)
       doc.setFont("Helvetica", "normal");
       doc.setFontSize(10);
       doc.setTextColor(120, 120, 120);
-      doc.text("CHARAKTERBOGEN (HORSESHOE SYSTEM)", rightMargin - 70, y - 1);
-      y += 10;
+      const systemName = char.skillMode === "classic" ? "Klassisch" : "Horseshoe-System";
+      doc.text(`Charakterbogen (${systemName})`, leftMargin, y);
+      y += 4;
+
+      // Golden Accent Header bar (under the titles to separate them)
+      doc.setFillColor(201, 168, 76); // Gold accent
+      doc.rect(leftMargin, y, width, 1.5, "F");
+      y += 8;
     };
 
     // --- PAGE 1: CHARACTER INFOS & GENERAL STATS & SKILLS ---
@@ -110,11 +114,56 @@ const ExportTab = {
     });
     y += (row + 1) * 6 + 4;
 
+    // Species bonuses/maluses
+    const speciesMods = char.speciesDetails.mods || {};
+    const modEntries = Object.entries(speciesMods);
+    if (modEntries.length > 0 || (char.speciesDetails.special && char.speciesDetails.special !== "Keine")) {
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(74, 30, 84);
+      doc.text("Spezies-Modifikatoren:", leftMargin, y);
+      y += 4;
+
+      if (modEntries.length > 0) {
+        const bonuses = modEntries.filter(([, v]) => v > 0).map(([k, v]) => `+${v} ${k}`).join("  |  ");
+        const maluses = modEntries.filter(([, v]) => v < 0).map(([k, v]) => `${v} ${k}`).join("  |  ");
+
+        doc.setFont("Helvetica", "normal");
+        doc.setFontSize(8);
+        if (bonuses) {
+          doc.setTextColor(40, 140, 60);
+          doc.text(`Boni: ${bonuses}`, leftMargin, y);
+          y += 4;
+        }
+        if (maluses) {
+          doc.setTextColor(180, 50, 50);
+          doc.text(`Mali: ${maluses}`, leftMargin, y);
+          y += 4;
+        }
+      }
+
+      const special = char.speciesDetails.special;
+      if (special && special !== "Keine") {
+        doc.setFont("Helvetica", "bold");
+        doc.setFontSize(8);
+        doc.setTextColor(74, 30, 84);
+        doc.text("Sonderfähigkeit:", leftMargin, y);
+        doc.setFont("Helvetica", "normal");
+        doc.setTextColor(50, 50, 50);
+        const specialLines = doc.splitTextToSize(special, width);
+        doc.text(specialLines, leftMargin + 32, y);
+        y += specialLines.length * 4;
+      }
+      y += 2;
+    }
+
+
+
     // 2. Vital Stats Box
     doc.setFillColor(248, 246, 249); // light background
-    doc.rect(leftMargin, y, width, 18, "F");
+    doc.rect(leftMargin, y, width, 22, "F");
     doc.setDrawColor(220, 220, 220);
-    doc.rect(leftMargin, y, width, 18, "S");
+    doc.rect(leftMargin, y, width, 22, "S");
 
     // LP Display
     doc.setFont("Helvetica", "bold");
@@ -123,7 +172,7 @@ const ExportTab = {
     doc.text("LEBENSPUNKTE (LP)", leftMargin + 6, y + 6);
     doc.setFontSize(12);
     doc.setTextColor(190, 50, 50); // Red
-    doc.text(`${char.maxLp} / ${char.maxLp}`, leftMargin + 6, y + 13);
+    doc.text(`${char.maxLp} / ${char.maxLp}`, leftMargin + 6, y + 14);
 
     // Arkaneum Display
     doc.setFont("Helvetica", "bold");
@@ -133,21 +182,43 @@ const ExportTab = {
     doc.setFontSize(12);
     if (char.isMagicEnabled) {
       doc.setTextColor(50, 90, 180); // Blue
-      doc.text(`${char.currentArkaneum} / ${char.maxArkaneum}`, leftMargin + 65, y + 13);
+      doc.text(`${char.currentArkaneum} / ${char.maxArkaneum}`, leftMargin + 65, y + 14);
     } else {
       doc.setTextColor(120, 120, 120);
-      doc.text("Nicht magisch", leftMargin + 65, y + 13);
+      doc.text("Nicht magisch", leftMargin + 65, y + 14);
     }
 
-    // Geistesblitzpunkte
+    // Geistesblitzpunkte (GBP)
     doc.setFont("Helvetica", "bold");
     doc.setFontSize(10);
     doc.setTextColor(40, 40, 40);
     doc.text("GEISTESBLITZPUNKTE (GBP)", leftMargin + 120, y + 6);
-    doc.setFontSize(10);
-    doc.setTextColor(201, 168, 76); // Gold
-    doc.text(`Handeln: ${char.getGeistesblitzpunkte("Handeln")}  |  Wissen: ${char.getGeistesblitzpunkte("Wissen")}  |  Sozial: ${char.getGeistesblitzpunkte("Soziales")}`, leftMargin + 120, y + 12);
-    y += 24;
+
+    const drawGbpBoxes = (boxX, boxY, count) => {
+      for (let i = 0; i < count; i++) {
+        doc.setDrawColor(201, 168, 76); // Gold border
+        doc.rect(boxX + i * 5, boxY - 2.8, 3, 3, "S");
+      }
+    };
+
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(60, 60, 60);
+
+    const gbpHandeln = char.getGeistesblitzpunkte("Handeln");
+    const gbpWissen = char.getGeistesblitzpunkte("Wissen");
+    const gbpSoziales = char.getGeistesblitzpunkte("Soziales");
+
+    doc.text("Handeln:", leftMargin + 120, y + 11);
+    drawGbpBoxes(leftMargin + 138, y + 11, gbpHandeln);
+
+    doc.text("Wissen:", leftMargin + 120, y + 15);
+    drawGbpBoxes(leftMargin + 138, y + 15, gbpWissen);
+
+    doc.text("Soziales:", leftMargin + 120, y + 19);
+    drawGbpBoxes(leftMargin + 138, y + 19, gbpSoziales);
+
+    y += 28;
 
     // 3. Skills Sheet
     drawHeader("Fähigkeiten & Begabungen");
@@ -164,21 +235,31 @@ const ExportTab = {
       y += 4;
 
       doc.setFont("Helvetica", "normal");
-      doc.setFontSize(8.5);
+      doc.setFontSize(9.5); // Slightly larger font size
       doc.setTextColor(60, 60, 60);
 
       let list = [];
       if (char.skillMode === "horseshoe") {
-        const presets = HTBAH_SKILLS[groupName] || [];
-        const customs = char.customSkills.filter(cs => cs.group === groupName);
-        list = [...presets, ...customs].map(s => s.name);
+        // Resolve all standard preset skills and filter by their active group
+        const allPresetSkills = [];
+        for (const defaultGroup in HTBAH_SKILLS) {
+          HTBAH_SKILLS[defaultGroup].forEach(s => {
+            const mod = char.modifiedStandardSkills && char.modifiedStandardSkills[s.name];
+            const activeGroup = mod && mod.group ? mod.group : defaultGroup;
+            if (activeGroup === groupName) {
+              allPresetSkills.push(s.name);
+            }
+          });
+        }
+        const customs = char.customSkills.filter(cs => cs.group === groupName).map(s => s.name);
+        list = [...allPresetSkills, ...customs];
       } else {
         list = (char.skillsClassic[groupName] || []).map(s => s.name);
       }
 
       if (list.length === 0) {
         doc.text("Keine Fähigkeiten zugewiesen.", leftMargin + 4, y);
-        y += 6;
+        y += 7;
         return;
       }
 
@@ -191,13 +272,14 @@ const ExportTab = {
           ? (char.skillsHorseshoe[item1] || 0) 
           : (char.skillsClassic[groupName].find(x => x.name === item1)?.points || 0);
         
+        const displayName1 = char.skillMode === "horseshoe" ? char.getSkillDisplayName(item1) : item1;
         doc.setFont("Helvetica", "bold");
         doc.setTextColor(40, 40, 40);
-        doc.text(`${item1}:`, leftMargin + 2, y);
+        doc.text(`${displayName1}:`, leftMargin + 2, y);
         doc.setFont("Helvetica", "normal");
         doc.setTextColor(80, 80, 80);
-        doc.text(`${val1} %  (Basis: ${alloc1})`, leftMargin + 40, y);
-
+        doc.text(`${val1}  (Basis: ${alloc1})`, leftMargin + 40, y); // Removed % sign
+ 
         const nextIndex = i + half;
         if (nextIndex < list.length) {
           const item2 = list[nextIndex];
@@ -205,15 +287,16 @@ const ExportTab = {
           const alloc2 = char.skillMode === "horseshoe" 
             ? (char.skillsHorseshoe[item2] || 0) 
             : (char.skillsClassic[groupName].find(x => x.name === item2)?.points || 0);
-
+ 
+          const displayName2 = char.skillMode === "horseshoe" ? char.getSkillDisplayName(item2) : item2;
           doc.setFont("Helvetica", "bold");
           doc.setTextColor(40, 40, 40);
-          doc.text(`${item2}:`, leftMargin + 92, y);
+          doc.text(`${displayName2}:`, leftMargin + 92, y);
           doc.setFont("Helvetica", "normal");
           doc.setTextColor(80, 80, 80);
-          doc.text(`${val2} %  (Basis: ${alloc2})`, leftMargin + 130, y);
+          doc.text(`${val2}  (Basis: ${alloc2})`, leftMargin + 130, y); // Removed % sign
         }
-        y += 5.5;
+        y += 6.5; // Slightly increased row height for larger text
 
         // Check if page overflow
         if (y > 275) {
@@ -261,8 +344,9 @@ const ExportTab = {
         if (w.desc) {
           doc.setFontSize(8);
           doc.setTextColor(120, 120, 120);
-          doc.text(`└ ${w.desc}`, leftMargin + 4, y);
-          y += 4.5;
+          const lines = doc.splitTextToSize(`- ${w.desc}`, 175);
+          doc.text(lines, leftMargin + 4, y);
+          y += lines.length * 3.5 + 1;
         }
         y += 1;
         doc.setFontSize(9);
@@ -293,15 +377,19 @@ const ExportTab = {
         const it1 = char.items[i];
         doc.setFont("Helvetica", "bold");
         doc.text(`${it1.name} (x${it1.count})`, leftMargin + 2, y);
+        
+        let lines1 = null;
         if (it1.desc) {
           doc.setFont("Helvetica", "normal");
           doc.setFontSize(8);
           doc.setTextColor(120, 120, 120);
-          doc.text(` - ${it1.desc}`, leftMargin + 35, y);
+          lines1 = doc.splitTextToSize(` - ${it1.desc}`, 50);
+          doc.text(lines1, leftMargin + 35, y);
           doc.setFontSize(9);
         }
 
         const nextItIdx = i + halfItem;
+        let lines2 = null;
         if (nextItIdx < char.items.length) {
           const it2 = char.items[nextItIdx];
           doc.setFont("Helvetica", "bold");
@@ -311,11 +399,16 @@ const ExportTab = {
             doc.setFont("Helvetica", "normal");
             doc.setFontSize(8);
             doc.setTextColor(120, 120, 120);
-            doc.text(` - ${it2.desc}`, leftMargin + 125, y);
+            lines2 = doc.splitTextToSize(` - ${it2.desc}`, 55);
+            doc.text(lines2, leftMargin + 125, y);
             doc.setFontSize(9);
           }
         }
-        y += 5.5;
+        
+        const lineCount1 = lines1 ? lines1.length : 1;
+        const lineCount2 = lines2 ? lines2.length : 1;
+        const maxLines = Math.max(lineCount1, lineCount2);
+        y += maxLines * 4 + 1.5;
       }
     }
     y += 6;
@@ -365,15 +458,26 @@ const ExportTab = {
       y += 7;
     } else {
       abList.forEach(ab => {
+        // Page overflow check before drawing ability title
+        if (y > 270) {
+          doc.addPage();
+          y = 15;
+        }
+
         doc.setFont("Helvetica", "bold");
         doc.setTextColor(40, 40, 40);
         doc.text(`${ab.name} [${ab.source}]`, leftMargin + 2, y);
         y += 4;
+
         doc.setFont("Helvetica", "normal");
         doc.setFontSize(7.5);
         doc.setTextColor(100, 100, 100);
-        doc.text(`${ab.desc}`, leftMargin + 4, y);
-        y += 4.5;
+
+        // Auto-wrap description using splitTextToSize to prevent overflow
+        const lines = doc.splitTextToSize(ab.desc, 175);
+        doc.text(lines, leftMargin + 4, y);
+        y += lines.length * 3.5 + 2;
+
         doc.setFontSize(8.5);
       });
     }
@@ -384,7 +488,9 @@ const ExportTab = {
       doc.setFont("Helvetica", "bold");
       doc.setFontSize(10);
       doc.setTextColor(74, 30, 84);
-      doc.text(`BEKANNTE ARKANZAUBER (${char.magicSchool})`, leftMargin, y);
+      const schoolObj = char.getMagicSchools().find(s => s.id === char.magicSchool);
+      const schoolName = schoolObj ? schoolObj.name : char.magicSchool;
+      doc.text(`ZAUBERBUCH (${schoolName.toUpperCase()})`, leftMargin, y);
       y += 4;
       doc.line(leftMargin, y, rightMargin, y);
       y += 5;
@@ -393,24 +499,33 @@ const ExportTab = {
       doc.setFontSize(8.5);
       doc.setTextColor(60, 60, 60);
 
-      const known = char.knownSpells;
-      const schoolSpells = HTBAH_SPELLS[char.magicSchool] || [];
-      const spellsToPrint = schoolSpells.filter(s => known.includes(s.name));
+      const schoolSpells = char.getSpellsForSchool(char.magicSchool) || [];
 
-      if (spellsToPrint.length === 0) {
-        doc.text("Keine Zaubersprüche erlernt.", leftMargin + 2, y);
+      if (schoolSpells.length === 0) {
+        doc.text("Keine Zaubersprüche für diese Schule vorhanden.", leftMargin + 2, y);
         y += 7;
       } else {
-        spellsToPrint.forEach(s => {
+        schoolSpells.forEach(s => {
+          // Page overflow check before drawing spell title
+          if (y > 265) {
+            doc.addPage();
+            y = 15;
+          }
+
           doc.setFont("Helvetica", "bold");
           doc.setTextColor(40, 40, 40);
-          doc.text(`${s.name} (${s.cost} AR)`, leftMargin + 2, y);
+          doc.text(`${s.displayName} (${s.cost} AR)`, leftMargin + 2, y);
           y += 4;
+
           doc.setFont("Helvetica", "normal");
           doc.setFontSize(7.5);
           doc.setTextColor(100, 100, 100);
-          doc.text(`${s.desc}`, leftMargin + 4, y);
-          y += 4.5;
+
+          // Auto-wrap description using splitTextToSize to prevent overflow
+          const lines = doc.splitTextToSize(s.desc, 170);
+          doc.text(lines, leftMargin + 4, y);
+          y += lines.length * 3.5 + 2;
+
           doc.setFontSize(8.5);
         });
       }

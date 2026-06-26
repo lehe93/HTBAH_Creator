@@ -34,11 +34,21 @@ const SkillsTab = {
     container.innerHTML = "";
 
     if (this.character.skillMode === "horseshoe") {
-      // Horseshoe Mode: List all preset fixed skills
-      const presetSkills = HTBAH_SKILLS[groupName] || [];
+      // Resolve all standard preset skills and filter by their active group
+      const allPresetSkills = [];
+      for (const defaultGroup in HTBAH_SKILLS) {
+        HTBAH_SKILLS[defaultGroup].forEach(s => {
+          const mod = this.character.modifiedStandardSkills && this.character.modifiedStandardSkills[s.name];
+          const activeGroup = mod && mod.group ? mod.group : defaultGroup;
+          const activeDesc = mod && mod.desc !== undefined ? mod.desc : s.desc;
+          if (activeGroup === groupName) {
+            allPresetSkills.push({ name: s.name, desc: activeDesc });
+          }
+        });
+      }
       // Combine with user-configured custom skills from settings
       const customSkills = this.character.customSkills.filter(cs => cs.group === groupName);
-      const allSkills = [...presetSkills, ...customSkills];
+      const allSkills = [...allPresetSkills, ...customSkills];
 
       if (allSkills.length === 0) {
         container.innerHTML = `<div class="empty-state">Keine Fähigkeiten in dieser Gruppe.</div>`;
@@ -103,10 +113,12 @@ const SkillsTab = {
       ? `<button class="btn-delete-skill" onclick="SkillsTab.deleteClassicSkill('${name}', '${groupName}')" title="Fähigkeit löschen">×</button>` 
       : "";
 
+    const displayName = isClassic ? name : this.character.getSkillDisplayName(name);
+
     card.innerHTML = `
       <div class="skill-info">
         <div class="skill-title-row">
-          <h4 class="skill-name" title="${desc}">${name}</h4>
+          <h4 class="skill-name" title="${desc}">${displayName}</h4>
           ${modBadgeHtml}
           ${deleteButtonHtml}
         </div>

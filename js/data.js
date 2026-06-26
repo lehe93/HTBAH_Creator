@@ -268,7 +268,7 @@ const HTBAH_WEAPON_SKILLS = {
       { name: "Arkaner Meister", req: 85, desc: "Gewährt einen permanenten Arkaneum-Bonus in Höhe von Charakterstufe + 15." }
     ]
   },
-  "Arkanzepter": {
+  "Arkanzepter & Arkanfokus": {
     dmg: "2W10",
     desc: "Handliches Zepter. Erfordert einen separaten Arkanfokus in der Nebenhand.",
     talent: "Arkane Kunde",

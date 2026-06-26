@@ -86,6 +86,7 @@
               <span class="gbp-val" id="summary-gbp-handeln" title="Geistesblitzpunkte">0 GBP</span>
             </div>
           </div>
+          <div class="gbp-checkboxes" id="gbp-checkboxes-Handeln"></div>
           <div class="begabung-row">
             <span class="name">Wissen</span>
             <div class="values">
@@ -93,6 +94,7 @@
               <span class="gbp-val" id="summary-gbp-wissen" title="Geistesblitzpunkte">0 GBP</span>
             </div>
           </div>
+          <div class="gbp-checkboxes" id="gbp-checkboxes-Wissen"></div>
           <div class="begabung-row">
             <span class="name">Soziales</span>
             <div class="values">
@@ -100,6 +102,7 @@
               <span class="gbp-val" id="summary-gbp-soziales" title="Geistesblitzpunkte">0 GBP</span>
             </div>
           </div>
+          <div class="gbp-checkboxes" id="gbp-checkboxes-Soziales"></div>
         </div>
       </div>
 
@@ -227,10 +230,8 @@
                   <!-- Presets populated by JS -->
                 </select>
               </div>
-              <div class="form-group hidden" id="char-custom-species-group">
-                <label for="char-custom-species-input">Eigene Spezies benennen:</label>
-                <input type="text" id="char-custom-species-input" placeholder="Name deiner Spezies">
-              </div>
+              <!-- Species Info Panel (populated dynamically by JS) -->
+              <div id="species-info-panel" class="form-group span-2" style="padding: 0;"></div>
               <div class="form-group">
                 <label for="char-job">Beruf / Profession:</label>
                 <input type="text" id="char-job" placeholder="z.B. Schmied, Arzt, Weltraumpilot">
@@ -486,6 +487,12 @@
                 <!-- Add item -->
                 <form id="form-add-item" style="margin-bottom: 20px;">
                   <div class="form-grid" style="grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="item-preset-select">Gegenstands-Vorlage wählen:</label>
+                      <select id="item-preset-select">
+                        <!-- Populated dynamically -->
+                      </select>
+                    </div>
                     <div class="form-group">
                       <label for="item-name-input">Gegenstand hinzufügen:</label>
                       <input type="text" id="item-name-input" placeholder="z.B. Heiltrank, Seil, Dietriche">
@@ -571,6 +578,17 @@
                 <input type="number" id="level-milestone-input" value="1" min="1" max="20" style="width: 80px;">
               </div>
             </div>
+
+            <!-- XP Progress Display (only shown in XP mode) -->
+            <div id="xp-progress-container" style="margin-top: 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <span style="color: var(--color-text-muted); font-size: 0.85rem;">Aktueller Fortschritt</span>
+                <span id="xp-progress-label" style="color: var(--color-gold); font-weight: 600; font-size: 0.9rem;">Stufe 1 · 0 / 1.000 EP</span>
+              </div>
+              <div class="progress-bar-track" style="height: 10px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden;">
+                <div id="xp-progress-bar" style="height: 100%; width: 0%; background: linear-gradient(90deg, var(--color-gold), #f9c74f); border-radius: 99px; transition: width 0.4s ease;"></div>
+              </div>
+            </div>
           </div>
 
           <div class="level-table-card glass">
@@ -578,6 +596,7 @@
             <p class="subtext" style="font-size: 0.8rem; margin-bottom: 20px; color: var(--color-text-muted);">
               Mit jedem Stufenaufstieg erhalten Sie automatisch 20 weitere Fähigkeitspunkte (FP) und 20 maximale
               Lebenspunkte (LP). An den Meilensteinen Stufe 5 (+30) und Stufe 9 (+40) fällt der Bonus höher aus.
+              Der Charakter startet bei jeder neuen, höheren Stufe wieder mit 0 EP und muss die angegebene Menge an EP für den nächsten Aufstieg erreichen.
             </p>
 
             <div class="level-table-container">
@@ -585,7 +604,7 @@
                 <thead>
                   <tr>
                     <th>Stufe</th>
-                    <th>Benötigte EP</th>
+                    <th>Benötigte EP (ab Vorstufe)</th>
                     <th>Fähigkeitspunkte (FP)</th>
                     <th>Lebenspunkte (LP)</th>
                     <th>Aufstiegsbonus</th>
@@ -690,17 +709,17 @@
 
               <!-- 1. Add Custom Skills -->
               <div class="settings-card glass">
-                <h3 style="color: var(--color-gold); margin-bottom: 8px;">Fähigkeiten hinzufügen</h3>
+                <h3 style="color: var(--color-gold); margin-bottom: 8px;">Fähigkeiten verwalten</h3>
                 <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
-                  Erstelle neue Fähigkeiten für das Horseshoe-System. Sie stehen danach im Fähigkeiten-Tab zur
-                  Punkteverteilung bereit.
+                  Erstelle neue Fähigkeiten für das Horseshoe-System oder passe bestehende Standard-Fähigkeiten an.
                 </p>
 
                 <form id="form-settings-add-skill" style="margin-bottom: 20px;">
+                  <input type="hidden" id="settings-skill-edit-id" value="">
                   <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                     <div class="form-group">
                       <label for="settings-skill-name">Name der Fähigkeit:</label>
-                      <input type="text" id="settings-skill-name" placeholder="z.B. Hacken, Kochen">
+                      <input type="text" id="settings-skill-name" placeholder="z.B. Hacken, Kochen" required>
                     </div>
                     <div class="form-group">
                       <label for="settings-skill-group">Begabungsgruppe:</label>
@@ -713,19 +732,183 @@
                     <div class="form-group" style="grid-column: span 2;">
                       <label for="settings-skill-desc">Beschreibung:</label>
                       <input type="text" id="settings-skill-desc"
-                        placeholder="z.B. Erlaubt das Eindringen in Computer-Systeme">
+                        placeholder="z.B. Erlaubt das Eindringen in Computer-Systeme" required>
                     </div>
                   </div>
-                  <button type="submit" class="btn-primary" style="width: 100%;">Fähigkeit erstellen</button>
+                  <div class="edit-form-actions">
+                    <button type="submit" class="btn-primary" id="btn-settings-skill-submit" style="width: 100%;">Fähigkeit erstellen</button>
+                    <button type="button" class="btn-secondary-sm hidden" id="btn-settings-skill-cancel" onclick="SettingsTab.cancelSkillPresetEdit()">Abbrechen</button>
+                  </div>
                 </form>
 
-                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Erstellte Fähigkeiten</h4>
+                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Fähigkeiten (Standard & Eigene)</h4>
                 <ul class="settings-list" id="settings-custom-skills-list">
                   <!-- Populated by settings.js -->
                 </ul>
               </div>
 
-              <!-- 2. Import & Resets -->
+              <!-- 2. Waffen-Vorlagen verwalten -->
+              <div class="settings-card glass">
+                <h3 style="color: var(--color-gold); margin-bottom: 8px;">Waffen-Vorlagen verwalten</h3>
+                <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
+                  Erstelle eigene Waffen-Vorlagen. Sie erscheinen danach im Inventar-Tab unter den auswählbaren Presets.
+                </p>
+
+                <form id="form-settings-add-weapon" style="margin-bottom: 20px;">
+                  <input type="hidden" id="settings-weapon-edit-id" value="">
+                  <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-weapon-name">Waffenname:</label>
+                      <input type="text" id="settings-weapon-name" placeholder="z.B. Laserschwert" required>
+                    </div>
+                    <div class="form-group">
+                      <label for="settings-weapon-dmg">Grundschaden:</label>
+                      <input type="text" id="settings-weapon-dmg" placeholder="z.B. 4W10" value="1W10" required>
+                    </div>
+                    <div class="form-group">
+                      <label for="settings-weapon-talent">Talent / Waffenfähigkeit:</label>
+                      <select id="settings-weapon-talent">
+                        <option value="Nahkampf">Nahkampf</option>
+                        <option value="Fernkampf">Fernkampf</option>
+                        <option value="Arkane Kunde">Arkane Kunde</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-weapon-desc">Beschreibung / Effekte:</label>
+                      <input type="text" id="settings-weapon-desc" placeholder="z.B. Verbrennt getroffene Feinde">
+                    </div>
+                  </div>
+                  <div class="edit-form-actions">
+                    <button type="submit" class="btn-primary" id="btn-settings-weapon-submit" style="width: 100%;">Vorlage erstellen</button>
+                    <button type="button" class="btn-secondary-sm hidden" id="btn-settings-weapon-cancel" onclick="SettingsTab.cancelWeaponPresetEdit()">Abbrechen</button>
+                  </div>
+                </form>
+
+                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Erstellte Waffen-Vorlagen</h4>
+                <ul class="settings-list" id="settings-custom-weapons-list">
+                  <!-- Populated by settings.js -->
+                </ul>
+              </div>
+
+              <!-- 3. Gegenstands-Vorlagen verwalten -->
+              <div class="settings-card glass">
+                <h3 style="color: var(--color-purple); margin-bottom: 8px;">Gegenstands-Vorlagen verwalten</h3>
+                <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
+                  Erstelle eigene Gegenstands-Vorlagen. Sie erscheinen danach im Inventar-Tab bei der Eingabe als Vorlagen-Auswahl.
+                </p>
+
+                <form id="form-settings-add-item" style="margin-bottom: 20px;">
+                  <input type="hidden" id="settings-item-edit-id" value="">
+                  <div class="form-grid" style="grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-item-name">Gegenstandsname:</label>
+                      <input type="text" id="settings-item-name" placeholder="z.B. Erste-Hilfe-Set" required>
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-item-desc">Beschreibung / Effekte:</label>
+                      <input type="text" id="settings-item-desc" placeholder="z.B. Heilt 3W10 Lebenspunkte">
+                    </div>
+                  </div>
+                  <div class="edit-form-actions">
+                    <button type="submit" class="btn-primary" id="btn-settings-item-submit" style="width: 100%;">Vorlage erstellen</button>
+                    <button type="button" class="btn-secondary-sm hidden" id="btn-settings-item-cancel" onclick="SettingsTab.cancelItemPresetEdit()">Abbrechen</button>
+                  </div>
+                </form>
+
+                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Erstellte Gegenstands-Vorlagen</h4>
+                <ul class="settings-list" id="settings-custom-items-list">
+                  <!-- Populated by settings.js -->
+                </ul>
+              </div>
+
+              <!-- Magieschulen verwalten -->
+              <div class="settings-card glass">
+                <h3 style="color: var(--color-gold); margin-bottom: 8px;">Magieschulen verwalten</h3>
+                <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
+                  Erstelle eigene Magieschulen oder bearbeite bestehende (Standard-)Schulen.
+                </p>
+
+                <form id="form-settings-add-school" style="margin-bottom: 20px;">
+                  <input type="hidden" id="settings-school-edit-id" value="">
+                  <div class="form-grid" style="grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-school-name">Name der Schule:</label>
+                      <input type="text" id="settings-school-name" placeholder="z.B. Nekromantie" required>
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-school-desc">Beschreibung:</label>
+                      <input type="text" id="settings-school-desc" placeholder="z.B. Beherrschung von Leben und Tod" required>
+                    </div>
+                  </div>
+                  <div class="edit-form-actions">
+                    <button type="submit" class="btn-primary" id="btn-settings-school-submit" style="width: 100%;">Magieschule erstellen</button>
+                    <button type="button" class="btn-secondary-sm hidden" id="btn-settings-school-cancel" onclick="SettingsTab.cancelSchoolEdit()">Abbrechen</button>
+                  </div>
+                </form>
+
+                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Magieschulen</h4>
+                <ul class="settings-list" id="settings-magic-schools-list">
+                  <!-- Populated by settings.js -->
+                </ul>
+              </div>
+
+            </div>
+
+            <!-- Right Column: Configure custom species & data management -->
+            <div class="weapons-column">
+            <div id="settings-species-manager">
+                <!-- Spezies-Manager populated dynamically by settings.js -->
+              </div>
+
+              <!-- Zaubersprüche verwalten -->
+              <div class="settings-card glass">
+                <h3 style="color: var(--color-purple); margin-bottom: 8px;">Zaubersprüche verwalten</h3>
+                <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
+                  Erstelle eigene Zauber oder editiere bestehende. Sie stehen im Magie-Tab zur Verfügung.
+                </p>
+
+                <form id="form-settings-add-spell" style="margin-bottom: 20px;">
+                  <input type="hidden" id="settings-spell-edit-id" value="">
+                  <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-spell-school">Magieschule:</label>
+                      <select id="settings-spell-school" required>
+                        <!-- Populated dynamically -->
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="settings-spell-name">Name des Zaubers:</label>
+                      <input type="text" id="settings-spell-name" placeholder="z.B. Totenbeschwörung" required>
+                    </div>
+                    <div class="form-group">
+                      <label for="settings-spell-cost">Arkaneum-Kosten:</label>
+                      <input type="number" id="settings-spell-cost" min="1" placeholder="z.B. 15" required>
+                    </div>
+                    <div class="form-group" style="grid-column: span 2;">
+                      <label for="settings-spell-desc">Beschreibung / Wirkung:</label>
+                      <input type="text" id="settings-spell-desc" placeholder="z.B. Erweckt ein Skelett für 1 Minute" required>
+                    </div>
+                  </div>
+                  <div class="edit-form-actions">
+                    <button type="submit" class="btn-primary" id="btn-settings-spell-submit" style="width: 100%;">Zauberspruch erstellen</button>
+                    <button type="button" class="btn-secondary-sm hidden" id="btn-settings-spell-cancel" onclick="SettingsTab.cancelSpellEdit()">Abbrechen</button>
+                  </div>
+                </form>
+
+                <div class="form-group" style="margin-bottom: 12px;">
+                  <label for="settings-spell-filter-school">Filtern nach Magieschule:</label>
+                  <select id="settings-spell-filter-school" style="width: 100%;" onchange="SettingsTab.renderSpellsList()">
+                    <!-- Populated dynamically -->
+                  </select>
+                </div>
+
+                <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Zaubersprüche</h4>
+                <ul class="settings-list" id="settings-spells-list">
+                  <!-- Populated by settings.js -->
+                </ul>
+              </div>
+
+              <!-- 4. Datenverwaltung -->
               <div class="settings-card glass">
                 <h3 style="color: var(--color-danger); margin-bottom: 8px;">Datenverwaltung</h3>
                 <p class="subtext" style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 16px;">
@@ -743,12 +926,6 @@
                     zurücksetzen</button>
                 </div>
               </div>
-
-            </div>
-
-            <!-- Right Column: Configure custom species -->
-            <div class="weapons-column" id="custom-species-editor-container">
-              <!-- Custom Species Editor populated dynamically by settings.js -->
             </div>
 
           </div>
