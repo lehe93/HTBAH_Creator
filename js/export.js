@@ -105,14 +105,35 @@ const ExportTab = {
       `Religion: ${char.religion || "N/A"}`
     ];
 
-    let row = 0;
-    let col = 0;
-    profileData.forEach((text, i) => {
-      col = i % 3;
-      row = Math.floor(i / 3);
-      doc.text(text, leftMargin + col * 60, y + row * 6);
-    });
-    y += (row + 1) * 6 + 4;
+    // Render profile data in 3 columns with text wrapping to prevent overlap
+    const colWidth = 58; // slightly less than 60 to give breathing room
+    const numCols = 3;
+    const numRows = Math.ceil(profileData.length / numCols);
+    const rowHeights = [];
+    // Pre-calculate max height per row
+    for (let r = 0; r < numRows; r++) {
+      let maxLines = 1;
+      for (let c = 0; c < numCols; c++) {
+        const idx = r * numCols + c;
+        if (idx < profileData.length) {
+          const wrapped = doc.splitTextToSize(profileData[idx], colWidth);
+          if (wrapped.length > maxLines) maxLines = wrapped.length;
+        }
+      }
+      rowHeights[r] = maxLines * 5;
+    }
+    let curY = y;
+    for (let r = 0; r < numRows; r++) {
+      for (let c = 0; c < numCols; c++) {
+        const idx = r * numCols + c;
+        if (idx < profileData.length) {
+          const wrapped = doc.splitTextToSize(profileData[idx], colWidth);
+          doc.text(wrapped, leftMargin + c * 60, curY);
+        }
+      }
+      curY += rowHeights[r];
+    }
+    y = curY + 4;
 
     // Species bonuses/maluses
     const speciesMods = char.speciesDetails.mods || {};
@@ -264,39 +285,44 @@ const ExportTab = {
       }
 
       // Render 2 columns
+      // Col 1: x = leftMargin+2  ..  leftMargin+88 (right edge)
+      // Col 2: x = leftMargin+92 ..  rightMargin-2 (right edge)
+      const col1Right = leftMargin + 88;
+      const col2Right = rightMargin - 2;
+
       const half = Math.ceil(list.length / 2);
       for (let i = 0; i < half; i++) {
         const item1 = list[i];
         const val1 = char.getSkillTotalValue(item1, groupName);
-        const alloc1 = char.skillMode === "horseshoe" 
-          ? (char.skillsHorseshoe[item1] || 0) 
+        const alloc1 = char.skillMode === "horseshoe"
+          ? (char.skillsHorseshoe[item1] || 0)
           : (char.skillsClassic[groupName].find(x => x.name === item1)?.points || 0);
-        
+
         const displayName1 = char.skillMode === "horseshoe" ? char.getSkillDisplayName(item1) : item1;
         doc.setFont("Helvetica", "bold");
         doc.setTextColor(40, 40, 40);
         doc.text(`${displayName1}:`, leftMargin + 2, y);
         doc.setFont("Helvetica", "normal");
         doc.setTextColor(80, 80, 80);
-        doc.text(`${val1}  (Basis: ${alloc1})`, leftMargin + 40, y); // Removed % sign
- 
+        doc.text(`${val1}  (Basis: ${alloc1})`, col1Right, y, { align: "right" });
+
         const nextIndex = i + half;
         if (nextIndex < list.length) {
           const item2 = list[nextIndex];
           const val2 = char.getSkillTotalValue(item2, groupName);
-          const alloc2 = char.skillMode === "horseshoe" 
-            ? (char.skillsHorseshoe[item2] || 0) 
+          const alloc2 = char.skillMode === "horseshoe"
+            ? (char.skillsHorseshoe[item2] || 0)
             : (char.skillsClassic[groupName].find(x => x.name === item2)?.points || 0);
- 
+
           const displayName2 = char.skillMode === "horseshoe" ? char.getSkillDisplayName(item2) : item2;
           doc.setFont("Helvetica", "bold");
           doc.setTextColor(40, 40, 40);
           doc.text(`${displayName2}:`, leftMargin + 92, y);
           doc.setFont("Helvetica", "normal");
           doc.setTextColor(80, 80, 80);
-          doc.text(`${val2}  (Basis: ${alloc2})`, leftMargin + 130, y); // Removed % sign
+          doc.text(`${val2}  (Basis: ${alloc2})`, col2Right, y, { align: "right" });
         }
-        y += 6.5; // Slightly increased row height for larger text
+        y += 6.5;
 
         // Check if page overflow
         if (y > 275) {
@@ -531,7 +557,106 @@ const ExportTab = {
       }
     }
 
-    // Save/Download PDF
+    // --- SEPARATE PAGE: STATUS & NOTES ---
+    doc.addPage();
+    y = 15;
+
+    // Section label
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(74, 30, 84);
+    doc.text("STATUS & NOTIZEN", leftMargin, y);
+    y += 3;
+    doc.setDrawColor(200, 200, 200);
+    doc.line(leftMargin, y, rightMargin, y);
+    y += 6;
+
+    // Calculate heights dynamically for a clean layout filling the page down to 282mm
+    const pageBottomLimit = 282;
+    const availableHeight = pageBottomLimit - y; // Usually 258mm
+    const topBoxH = Math.floor(availableHeight / 3); // 1/3 height (approx. 86mm)
+    const gap = 6;
+    const bottomBoxH = availableHeight - topBoxH - gap; // 2/3 height (approx. 166mm)
+    const halfW = (width - gap) / 2;
+
+    // Helper to draw a single note box with dynamic height
+    const drawNoteBox = (label, sublabel, boxX, boxW, boxY, boxH, disabled) => {
+      // Box background
+      doc.setFillColor(disabled ? 245 : 250, disabled ? 245 : 248, disabled ? 245 : 255);
+      doc.rect(boxX, boxY, boxW, boxH, "F");
+      doc.setDrawColor(disabled ? 200 : 180, disabled ? 200 : 160, disabled ? 200 : 210);
+      doc.setLineWidth(0.6);
+      doc.rect(boxX, boxY, boxW, boxH, "S");
+      doc.setLineWidth(0.2);
+
+      // Label
+      doc.setFont("Helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(disabled ? 160 : 74, disabled ? 160 : 30, disabled ? 160 : 84);
+      doc.text(label, boxX + 4, boxY + 7);
+
+      // Sub-label (e.g. max value)
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(disabled ? 180 : 120, disabled ? 180 : 120, disabled ? 180 : 120);
+      doc.text(sublabel, boxX + 4, boxY + 12.5);
+
+      // Write-in line (placed relative to the bottom of the dynamic box)
+      doc.setDrawColor(disabled ? 210 : 180, disabled ? 210 : 180, disabled ? 210 : 190);
+      doc.line(boxX + 4, boxY + boxH - 8, boxX + boxW - 4, boxY + boxH - 8);
+
+      // "Aktuell:"-hint above the line (placed relative to the bottom of the dynamic box)
+      doc.setFont("Helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(disabled ? 190 : 150, disabled ? 190 : 150, disabled ? 190 : 150);
+      doc.text("Aktuell:", boxX + 4, boxY + boxH - 11);
+    };
+
+    // LP box (always shown) - Unicode heart symbol removed to prevent pdf encoding issues
+    drawNoteBox(
+      "LEBENSPUNKTE (LP)",
+      `Maximum: ${char.maxLp} LP`,
+      leftMargin, halfW, y, topBoxH, false
+    );
+
+    // Arkaneum box - Unicode star symbol removed to prevent pdf encoding issues
+    drawNoteBox(
+      "ARKANEUM (AR)",
+      char.isMagicEnabled
+        ? `Maximum: ${char.maxArkaneum} AR`
+        : "Nicht magisch – kein Arkaneum",
+      leftMargin + halfW + gap, halfW, y, topBoxH,
+      !char.isMagicEnabled
+    );
+
+    // Draw bottom "Notizen" box filling the remaining 2/3 height
+    const bottomBoxY = y + topBoxH + gap;
+
+    doc.setFillColor(253, 252, 248); // warm paper color
+    doc.rect(leftMargin, bottomBoxY, width, bottomBoxH, "F");
+    doc.setDrawColor(180, 160, 210);
+    doc.setLineWidth(0.6);
+    doc.rect(leftMargin, bottomBoxY, width, bottomBoxH, "S");
+    doc.setLineWidth(0.2);
+
+    // Label for bottom box
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(74, 30, 84);
+    doc.text("NOTIZEN", leftMargin + 4, bottomBoxY + 7);
+
+    // Draw faint ruled lines for comfortable writing
+    doc.setDrawColor(220, 215, 230);
+    const startLineY = bottomBoxY + 16;
+    const lineSpacing = 8;
+    const endLineY = bottomBoxY + bottomBoxH - 6;
+    for (let lineY = startLineY; lineY < endLineY; lineY += lineSpacing) {
+      doc.line(leftMargin + 4, lineY, leftMargin + width - 4, lineY);
+    }
+
+    y += availableHeight;
+
+
     const pdfFilename = `${char.name.trim() || "Unbenannter_Charakter"}_htbah_bogen.pdf`;
     doc.save(pdfFilename);
     this.app.showNotification("PDF erfolgreich exportiert!");

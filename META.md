@@ -15,8 +15,8 @@
 ## Das muss ich noch vorarbeiten: 
 - [X] Arkaneum-Berechnung in Anleitung einfügen. 
 - [X] magische Schulen und Zauber fertig beschreiben. 
-- [ ] Spezies mit Boni implementieren. 
+- [X] Spezies mit Boni implementieren. 
 - [X] XP-System verbessern und genauer beschreiben
 - [X] Abspeichern von neuen Spezies, Fähigkeiten und Gegenständen im Einstellungsbereich möglich machen (Auswahl, was bearbeitet werden soll)
 - [X] Zaubersprüche müssen auch in die PDF-Ausgabe mit rein. 
-- [ ] PDF-Layout muss angepasst werden (Spezies & Stufe überlappen sich)
+- [X] PDF-Layout muss angepasst werden (Spezies & Stufe überlappen sich)
